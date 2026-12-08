@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { matchedLabelFiles } from "./labelBridge";
 import { useTheme } from "./Theme";
 import SubmittedLabels from "./SubmittedLabels";
 import type { LabelImportResult, SubmittedLabelFile } from "./SubmittedLabels";
 import type { Row } from "./domain";
+import { catalogNames, catalogNameChanges } from "./catalog";
+import type { CatalogNameChange } from "./catalog";
 
 export default function DepopTools({
   seller,
@@ -11,14 +13,39 @@ export default function DepopTools({
   labels,
   orders,
   profiles,
+  products,
+  catalogCodes,
+  onCatalogRename,
 }: {
   seller: boolean;
   onLabels: (files: File[]) => void;
   labels: Row[];
   orders: Row[];
   profiles: Row[];
+  products: Row[];
+  catalogCodes: Row[];
+  onCatalogRename: (
+    changes: CatalogNameChange[],
+  ) => Promise<Record<string, string>>;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const names = useMemo(
+    () => catalogNames(products, catalogCodes),
+    [products, catalogCodes],
+  );
+  const namesRef = useRef(names);
+  namesRef.current = names;
+  const renameRef = useRef(onCatalogRename);
+  renameRef.current = onCatalogRename;
+  const sendCatalog = () =>
+    frame.current?.contentWindow?.postMessage(
+      {
+        type: "gpop:catalog",
+        names: namesRef.current,
+        editable: !seller && Object.keys(namesRef.current).length > 0,
+      },
+      "*",
+    );
   const { theme } = useTheme();
   const initialTheme = useRef(theme);
   const currentTheme = useRef(theme);
@@ -98,6 +125,42 @@ export default function DepopTools({
       if (message?.type === "gpop:theme-ready") {
         setReady(true);
         sendTheme();
+        sendCatalog();
+      }
+      if (
+        message?.type === "gpop:catalog-edit" &&
+        typeof message.id === "string"
+      ) {
+        void (async () => {
+          try {
+            if (seller)
+              throw new Error(
+                "Administrator access is required to change product names.",
+              );
+            const changes = catalogNameChanges(
+              message.names,
+              message.expectedNames,
+              namesRef.current,
+            );
+            const saved = await renameRef.current(changes);
+            frame.current?.contentWindow?.postMessage(
+              { type: "gpop:catalog-saved", id: message.id, names: saved },
+              "*",
+            );
+          } catch (failure) {
+            frame.current?.contentWindow?.postMessage(
+              {
+                type: "gpop:catalog-saved",
+                id: message.id,
+                error:
+                  failure instanceof Error
+                    ? failure.message
+                    : "Could not save product names.",
+              },
+              "*",
+            );
+          }
+        })();
       }
       if (
         message?.type === "gpop:submitted-imported" &&
@@ -148,6 +211,7 @@ export default function DepopTools({
     return () => window.removeEventListener("message", receive);
   }, [seller]);
   useEffect(sendTheme, [theme]);
+  useEffect(sendCatalog, [names, seller]);
   return (
     <section className="depop-tools">
       <p className="info">

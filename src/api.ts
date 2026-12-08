@@ -30,6 +30,8 @@ export async function read(table: string, options?: { limit?: number }) {
     shipping_labels: ["id"],
     fulfillment_requests: ["id"],
     profiles: ["id"],
+    products: ["id"],
+    product_catalog_codes: ["code"],
   };
   if (!options?.limit && summaryKeys[table]) {
     const rows: Record<string, any>[] = [];

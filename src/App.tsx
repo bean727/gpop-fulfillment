@@ -90,6 +90,7 @@ const adminNav = [
 ] as const;
 const tables = [
   "products",
+  "product_catalog_codes",
   "product_variants",
   "product_images",
   "listing_assets",
@@ -1275,7 +1276,7 @@ export default function App() {
     .filter(
       (p) =>
         (admin || !p.archived) &&
-        `${p.name} ${p.category}`
+        `${p.name} ${p.category} ${rows("product_catalog_codes").filter((entry) => entry.product_id === p.id).map((entry) => entry.code).join(" ")}`
           .toLowerCase()
           .includes(search.toLowerCase()) &&
         (category === "All categories" || p.category === category),
@@ -1394,8 +1395,9 @@ export default function App() {
                 </button>
                 <div className="product-body">
                   <h3>{p.name}</h3>
+                  <p className="product-meta">{rows("product_catalog_codes").filter((entry) => entry.product_id === p.id).map((entry) => entry.code).join(" · ")}</p>
                   <p className="product-meta">
-                    {p.condition} ·{" "}
+                    {p.condition && <>{p.condition} · </>}
                     {v
                       ? `${v.stock - v.committed} units available`
                       : "No variants"}
@@ -2857,7 +2859,18 @@ export default function App() {
           )}
           {toolsOpened && (
             <div hidden={page !== "Depop Tools"}>
-              <DepopTools labels={rows("shipping_labels")} orders={rows("fulfillment_requests")} profiles={rows("profiles")} seller={!admin} onLabels={(files) => {
+              <DepopTools products={rows("products")} catalogCodes={rows("product_catalog_codes")} onCatalogRename={async (changes) => {
+                const { data: saved, error } = await db!.rpc("rename_catalog_products", { changes });
+                if (error) throw error;
+                setData((current) => ({ ...current, products: (current.products || []).map((product) => {
+                  const code = (current.product_catalog_codes || []).find((entry) => entry.product_id === product.id)?.code;
+                  const name = code && saved.names[code];
+                  return name ? { ...product, name, listing_title: name } : product;
+                }) }));
+                setNotice("Product names saved across GPOP Fulfillment.");
+                await reload();
+                return saved.names;
+              }} labels={rows("shipping_labels")} orders={rows("fulfillment_requests")} profiles={rows("profiles")} seller={!admin} onLabels={(files) => {
                 setMatchedLabels(files);
                 setNotice(`${files.length} prepared label(s) added. Choose the matching product and quantity before submitting.`);
                 navigate("Submit Shipping Label");
