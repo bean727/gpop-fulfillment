@@ -442,7 +442,7 @@ export default function App() {
   const product = (id: string) => rows("products").find((x) => x.id === id);
   const productName = (id: string) => {
     const v = variant(id);
-    return `${product(v?.product_id)?.name || "Product"}${v?.name && v.name !== "Default" ? " · " + v.name : ""}`;
+    return `${product(v?.product_id || id)?.name || "Product"}${v?.name && v.name !== "Default" ? " · " + v.name : ""}`;
   };
   const person = (id: string) =>
     rows("profiles").find((x) => x.id === id)?.email || id.slice(0, 8);
@@ -957,7 +957,7 @@ export default function App() {
             {o.deleted_at
               ? "Restoring returns this record to the order list. A canceled order stays canceled; submit a new label to fulfill it."
               : ["pending_review", "accepted", "packaging"].includes(o.status)
-                ? "This cancels fulfillment and returns the units to the seller’s available credits. Physical stock and the seller’s stock commitment stay unchanged."
+                ? rows("fulfillment_items").some((i) => i.request_id === o.id && i.uncredited) ? "This cancels fulfillment and releases its uncredited stock reservation. Credits and outstanding balances stay unchanged." : "This cancels fulfillment and returns the units to the seller’s available credits. Physical stock and the seller’s stock commitment stay unchanged."
                 : "This moves the record to Deleted orders. Shipment totals, stock, credits and payment records stay unchanged."}
           </p>
           <p>
@@ -986,7 +986,7 @@ export default function App() {
           .filter((i) => i.request_id === o.id)
           .map((i) => (
             <div className="variant-row" key={i.id}>
-              {productName(i.variant_id)}
+              {productName(i.variant_id || i.product_id)}{i.uncredited && <small>Uncredited · credits unchanged</small>}
               <b>× {i.quantity}</b>
             </div>
           ))}
@@ -1152,7 +1152,7 @@ export default function App() {
               )
             }
           >
-            Cancel request & release credits
+            Cancel fulfillment request
           </button>
         )}
       </Modal>,
@@ -1753,6 +1753,7 @@ export default function App() {
                     <td>
                       <strong>{o.reference}</strong>
                       <small>{o.marketplace_order_id}</small>
+                      {rows("fulfillment_items").some((i) => i.request_id === o.id && i.uncredited) && <small>Uncredited item</small>}
                     </td>
                     {admin && <td>{person(o.seller_id)}</td>}
                     <td>{o.marketplace}</td>
@@ -2060,6 +2061,8 @@ export default function App() {
         initialLabels={matchedLabels}
         openDepopTools={() => navigate("Depop Tools")}
         balances={balanceRows}
+        products={rows("products")}
+        allowUncredited={profile?.allow_uncredited_items === true}
         variants={rows("product_variants")}
         productName={productName}
         onSubmit={async (p) => {
@@ -2081,7 +2084,7 @@ export default function App() {
           <h3>Physical stock & commitments</h3>
           <p>
             Use Adjust stock to add or remove units, or Set stock to enter the
-            exact physical count. Stock cannot fall below committed credits.
+            exact physical count. Stock cannot fall below committed units.
           </p>
         </div>
         <div className="table-wrap">
@@ -2109,7 +2112,7 @@ export default function App() {
                   <td>
                     {rows("credit_balances")
                       .filter((b) => b.variant_id === v.id)
-                      .reduce((s, b) => s + b.reserved, 0)}
+                      .reduce((s, b) => s + b.reserved, 0) + rows("fulfillment_items").filter((i) => i.variant_id === v.id && i.uncredited && rows("fulfillment_requests").some((o) => o.id === i.request_id && !o.deleted_at && ["pending_review", "accepted", "packaging"].includes(o.status))).reduce((sum, i) => sum + i.quantity, 0)}
                   </td>
                   <td>{v.shipped}</td>
                   <td>{v.stock - v.committed}</td>
@@ -2188,6 +2191,7 @@ export default function App() {
                     ? "Automatic approval on for new requests"
                     : "Manual credit approval"}
                 </small>
+                <small>{p.allow_uncredited_items ? "Uncredited shipping allowed · no credits charged" : "Uncredited shipping disabled"}</small>
               </div>
               <div className="button-row">
                 <button
@@ -2203,6 +2207,18 @@ export default function App() {
                   onClick={() => automaticApproval(p)}
                 >
                   Auto-approve credits
+                </button>
+                <button
+                  className="secondary"
+                  disabled={typeof p.allow_uncredited_items !== "boolean"}
+                  aria-pressed={p.allow_uncredited_items === true}
+                  onClick={() => confirmAction(
+                    p.allow_uncredited_items ? "Turn off uncredited items?" : "Allow uncredited items?",
+                    "set_uncredited_permission",
+                    { seller_id: p.id, enabled: !p.allow_uncredited_items },
+                  )}
+                >
+                  Uncredited items: {p.allow_uncredited_items ? "On" : "Off"}
                 </button>
                 <button
                   className="secondary"
@@ -2982,6 +2998,8 @@ function FulfillmentForm({
   initialLabels,
   openDepopTools,
   balances,
+  products,
+  allowUncredited,
   variants,
   productName,
   onSubmit,
@@ -2989,12 +3007,15 @@ function FulfillmentForm({
   initialLabels: File[];
   openDepopTools: () => void;
   balances: Row[];
+  products: Row[];
+  allowUncredited: boolean;
   variants: Row[];
   productName: (id: string) => string;
   onSubmit: (p: Row) => Promise<void>;
 }) {
   const [step, setStep] = useState(1),
     [vid, setVid] = useState(""),
+    [uncredited, setUncredited] = useState(false),
     [quantity, setQuantity] = useState(1),
     [files, setFiles] = useState<File[]>(initialLabels),
     [marketplace, setMarketplace] = useState(initialLabels.length ? "Depop" : "eBay"),
@@ -3005,7 +3026,13 @@ function FulfillmentForm({
     [previews, setPreviews] = useState<string[]>([]);
   const key = useRef(crypto.randomUUID()),
     paths = useRef<Row[]>([]);
-  const available = balances.find((b) => b.variant_id === vid)?.available || 0;
+  const selectedVariant = variants.find((v) => v.id === vid);
+  const selectedProduct = products.find((p) => p.id === (selectedVariant?.product_id || vid));
+  const available = uncredited
+    ? selectedVariant ? selectedVariant.stock - selectedVariant.committed : 100000
+    : balances.find((b) => b.variant_id === vid)?.available || 0;
+  const selectedName = productName(vid);
+  const selectionValid = !!selectedProduct && !selectedProduct.archived && (!uncredited || allowUncredited);
   useEffect(() => {
     const urls = files.map((f) => URL.createObjectURL(f));
     setPreviews(urls);
@@ -3023,12 +3050,12 @@ function FulfillmentForm({
   };
   const next = () => {
     setError("");
-    if (step === 1 && (!vid || available < 1)) {
-      setError("Choose a product with available credits.");
+    if (step === 1 && (!vid || !selectionValid || available < 1)) {
+      setError(uncredited ? "Choose an available product for uncredited shipping." : "Choose a product with available credits.");
       return;
     }
     if (step === 2 && (!positiveInteger(quantity) || quantity > available)) {
-      setError("Enter a whole quantity within your available credits.");
+      setError(uncredited ? "Enter a whole quantity within the available stock (maximum 100,000)." : "Enter a whole quantity within your available credits.");
       return;
     }
     if (step === 3 && !files.length) {
@@ -3043,6 +3070,10 @@ function FulfillmentForm({
   };
   const submit = async () => {
     if (saving) return;
+    if (!selectionValid || !positiveInteger(quantity) || quantity > available || !files.length) {
+      setError("Review the selected product, permission, quantity, and labels before submitting.");
+      return;
+    }
     setSaving(true);
     setError("");
     try {
@@ -3061,7 +3092,9 @@ function FulfillmentForm({
           });
       }
       await onSubmit({
-        variant_id: vid,
+        variant_id: selectedVariant?.id || null,
+        product_id: selectedProduct?.id,
+        uncredited,
         quantity,
         labels: paths.current,
         marketplace,
@@ -3109,6 +3142,16 @@ function FulfillmentForm({
           }
         </h2>
         {step === 1 && (
+          <>
+          {allowUncredited && <Field label="Fulfillment type">
+            <select value={uncredited ? "uncredited" : "credited"} onChange={(e) => {
+              setUncredited(e.target.value === "uncredited"); setVid(""); setQuantity(1); key.current = crypto.randomUUID();
+            }}>
+              <option value="credited">Use product credits</option>
+              <option value="uncredited">Uncredited item · no credits charged</option>
+            </select>
+          </Field>}
+          {uncredited && <p className="info">No credits will be reserved or used, and no payment or outstanding balance will be added.</p>}
           <Field label="Product & variant">
             <select
               value={vid}
@@ -3118,11 +3161,14 @@ function FulfillmentForm({
               }}
             >
               <option value="">Select a product</option>
-              {balances
+              {uncredited ? products.filter((p) => !p.archived).sort((a,b) => a.name.localeCompare(b.name)).flatMap((p) => {
+                const options = variants.filter((v) => v.product_id === p.id);
+                return options.length ? options.map((v) => <option key={v.id} value={v.id} disabled={v.stock - v.committed < 1}>{productName(v.id)} · {v.stock - v.committed} units available</option>) : [<option key={p.id} value={p.id}>{p.name} · stock not tracked</option>];
+              }) : balances
                 .filter(
                   (b) =>
                     b.available > 0 &&
-                    variants.some((v) => v.id === b.variant_id),
+                    variants.some((v) => v.id === b.variant_id && products.some((p) => p.id === v.product_id && !p.archived)),
                 )
                 .map((b) => (
                   <option key={b.variant_id} value={b.variant_id}>
@@ -3132,10 +3178,11 @@ function FulfillmentForm({
                 ))}
             </select>
           </Field>
+          </>
         )}
         {step === 2 && (
           <>
-            <Field label={`Quantity (${available} credits available)`}>
+            <Field label={uncredited ? selectedVariant ? `Quantity (${available} units available)` : "Quantity (stock not tracked)" : `Quantity (${available} credits available)`}>
               <input
                 type="number"
                 min="1"
@@ -3148,7 +3195,7 @@ function FulfillmentForm({
               />
             </Field>
             <p className="muted">
-              One credit covers one unit of this specific product.
+              {uncredited ? "Credits stay unchanged. Tracked stock is reserved until this request is shipped or canceled." : "One credit covers one unit of this specific product."}
             </p>
           </>
         )}
@@ -3228,18 +3275,18 @@ function FulfillmentForm({
           <>
             <div className="review-list">
               <span>
-                Product<strong>{productName(vid)}</strong>
+                Product<strong>{selectedName}</strong>
               </span>
               <span>
                 Quantity<strong>{quantity}</strong>
               </span>
               <span>
-                Credits required<strong>{quantity}</strong>
+                Credits required<strong>{uncredited ? "0 · uncredited item" : quantity}</strong>
               </span>
-              <span>
+              {!uncredited && <span>
                 Remaining available credits
                 <strong>{available - quantity}</strong>
-              </span>
+              </span>}
               <span>
                 Marketplace<strong>{marketplace}</strong>
               </span>
@@ -3248,8 +3295,7 @@ function FulfillmentForm({
               </span>
             </div>
             <div className="info">
-              Submitting reserves {quantity} credits immediately. Credits are
-              consumed when your administrator accepts fulfillment.
+              {uncredited ? "This uncredited request follows the normal fulfillment process. Credits and outstanding balances stay unchanged." : <>Submitting reserves {quantity} credits immediately. Credits are consumed when your administrator accepts fulfillment.</>}
             </div>
           </>
         )}

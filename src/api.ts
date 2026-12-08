@@ -31,6 +31,8 @@ export async function read(table: string, options?: { limit?: number }) {
     fulfillment_requests: ["id"],
     profiles: ["id"],
     products: ["id"],
+    product_variants: ["id"],
+    fulfillment_items: ["id"],
     product_catalog_codes: ["code"],
   };
   if (!options?.limit && summaryKeys[table]) {
