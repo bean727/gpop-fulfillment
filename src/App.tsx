@@ -40,6 +40,8 @@ import SellerAutoApproval from "./SellerAutoApproval";
 import SellerPaymentTerms from "./SellerPaymentTerms";
 import CreditRequestActions, {
   paymentStatus,
+  needsPaymentVerification,
+  creditOverview,
   amountOwed,
 } from "./CreditRequestActions";
 import {
@@ -223,6 +225,7 @@ export default function App() {
     [modal, setModal] = useState<ReactNode>(null),
     [showDeleted, setShowDeleted] = useState(false),
     [showDeletedCredits, setShowDeletedCredits] = useState(false),
+    [showSuspendedSellers, setShowSuspendedSellers] = useState(false),
     [orderManagement, setOrderManagement] = useState(false),
     [accountControls, setAccountControls] = useState(false),
     [autoApprovalControls, setAutoApprovalControls] = useState(false),
@@ -338,7 +341,12 @@ export default function App() {
     if (session) {
       void reload();
       const timer = setInterval(() => void reload(), 60000);
-      return () => clearInterval(timer);
+      const refreshOnFocus = () => void reload();
+      window.addEventListener("focus", refreshOnFocus);
+      return () => {
+        clearInterval(timer);
+        window.removeEventListener("focus", refreshOnFocus);
+      };
     }
   }, [session]);
   useEffect(() => {
@@ -1277,6 +1285,12 @@ export default function App() {
             )
           : b.created_at.localeCompare(a.created_at),
     );
+  const overview = creditOverview(
+    rows("credit_requests"), rows("credit_balances"), rows("payment_verifications"),
+  );
+  const suspendedSellerCount = rows("profiles").filter(
+    (person) => person.role === "seller" && person.suspended,
+  ).length;
   const balanceRows = rows("credit_balances").filter(
     (b) => b.seller_id === session?.user.id,
   );
@@ -1567,11 +1581,7 @@ export default function App() {
                   (r) =>
                     showDeletedCredits ||
                     page !== "Payment Verification" ||
-                    ["payment_reported", "under_review"].includes(r.status) ||
-                    (r.status === "approved" &&
-                      amountOwed(r) > 0 &&
-                      r.payment_terms === "pay_later" &&
-                      paymentStatus(r) !== "verified"),
+                    needsPaymentVerification(r, rows("payment_verifications")),
                 )
                 .sort((a, b) => b.created_at.localeCompare(a.created_at))
                 .map((r) => {
@@ -1797,9 +1807,7 @@ export default function App() {
                   Users,
                 ],
                 [
-                  rows("credit_requests").filter(
-                    (r) => paymentStatus(r) === "reported",
-                  ).length,
+                  overview.paymentsToVerify,
                   "Payments to verify",
                   Wallet,
                 ],
@@ -1820,21 +1828,12 @@ export default function App() {
                   Users,
                 ],
                 [
-                  rows("credit_requests").filter((r) =>
-                    [
-                      "pending_payment",
-                      "payment_reported",
-                      "under_review",
-                    ].includes(r.status),
-                  ).length,
+                  overview.pendingRequests,
                   "Pending credit requests",
                   ClipboardList,
                 ],
                 [
-                  rows("credit_balances").reduce(
-                    (total, b) => total + b.issued,
-                    0,
-                  ),
+                  overview.creditsIssued,
                   "Credits issued",
                   Coins,
                 ],
@@ -2152,7 +2151,8 @@ export default function App() {
           </div>
         )}
         {rows("profiles")
-          .filter((p) => p.role === "seller")
+          .filter((p) => p.role === "seller" && (showSuspendedSellers || !p.suspended))
+          .sort((a, b) => Number(!!a.suspended) - Number(!!b.suspended))
           .map((p) => (
             <div className="seller-row" key={p.id}>
               <div>
@@ -2311,6 +2311,18 @@ export default function App() {
               </div>
             </div>
           ))}
+        {suspendedSellerCount > 0 && (
+          <div className="panel-heading">
+            <button
+              aria-expanded={showSuspendedSellers}
+              onClick={() => setShowSuspendedSellers((visible) => !visible)}
+            >
+              {showSuspendedSellers
+                ? "Hide suspended sellers"
+                : `Show suspended sellers (${suspendedSellerCount})`}
+            </button>
+          </div>
+        )}
         <h3 className="inset-title">Invitations</h3>
         {rows("invitations").map((i) => (
           <div className="seller-row" key={i.id}>

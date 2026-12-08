@@ -14,6 +14,27 @@ export function amountOwed(request: Row) {
     ? (request.outstanding_cents ?? request.quantity * request.unit_cents)
     : 0;
 }
+export function needsPaymentVerification(request: Row, verifications: Row[]) {
+  const verified = paymentStatus(request) === "verified" ||
+    verifications.some((verification) => verification.request_id === request.id);
+  if (request.deleted_at || verified || ["rejected", "canceled"].includes(request.status))
+    return false;
+  return ["payment_reported", "under_review"].includes(request.status) ||
+    (request.status === "approved" && request.payment_terms === "pay_later" &&
+      amountOwed(request) > 0);
+}
+
+export function creditOverview(requests: Row[], balances: Row[], verifications: Row[]) {
+  return {
+    paymentsToVerify: requests.filter((request) =>
+      needsPaymentVerification(request, verifications)).length,
+    pendingRequests: requests.filter((request) =>
+      !request.deleted_at &&
+      ["pending_payment", "payment_reported", "under_review"].includes(request.status)).length,
+    creditsIssued: balances.reduce((total, balance) => total + Number(balance.issued || 0), 0),
+  };
+}
+
 export default function CreditRequestActions({
   request: r,
   admin,

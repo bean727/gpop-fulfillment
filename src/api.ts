@@ -22,6 +22,24 @@ export async function command(
 }
 export async function read(table: string, options?: { limit?: number }) {
   if (!db) return [];
+  // Read every row used by the Overview totals, beyond the API page limit.
+  const summaryKeys: Record<string, string[]> = {
+    credit_requests: ["id"],
+    credit_balances: ["seller_id", "variant_id"],
+    payment_verifications: ["id"],
+  };
+  if (!options?.limit && summaryKeys[table]) {
+    const rows: Record<string, any>[] = [];
+    const pageSize = 500;
+    for (let offset = 0; ; offset += pageSize) {
+      let query = db.from(table).select("*");
+      for (const key of summaryKeys[table]) query = query.order(key);
+      const { data, error } = await query.range(offset, offset + pageSize - 1);
+      if (error) throw error;
+      rows.push(...(data || []));
+      if (!data || data.length < pageSize) return rows;
+    }
+  }
   let query = db.from(table).select("*");
   if (options?.limit)
     query = query
