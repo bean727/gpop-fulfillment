@@ -22,11 +22,14 @@ export async function command(
 }
 export async function read(table: string, options?: { limit?: number }) {
   if (!db) return [];
-  // Read every row used by the Overview totals, beyond the API page limit.
+  // Read complete collections used by totals and the submitted-label picker.
   const summaryKeys: Record<string, string[]> = {
     credit_requests: ["id"],
     credit_balances: ["seller_id", "variant_id"],
     payment_verifications: ["id"],
+    shipping_labels: ["id"],
+    fulfillment_requests: ["id"],
+    profiles: ["id"],
   };
   if (!options?.limit && summaryKeys[table]) {
     const rows: Record<string, any>[] = [];

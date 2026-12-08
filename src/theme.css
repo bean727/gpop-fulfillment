@@ -334,3 +334,87 @@ html[data-theme="dark"] .overlay {
     bottom: calc(145px + env(safe-area-inset-bottom));
   }
 }
+.submitted-labels {
+  margin-bottom: 20px;
+}
+.submitted-labels .panel-heading {
+  gap: 16px;
+}
+.submitted-labels .panel-heading h3 {
+  margin-bottom: 5px;
+}
+.submitted-label-picker {
+  padding: 20px;
+  display: grid;
+  gap: 16px;
+}
+.submitted-label-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--text);
+}
+.submitted-label-check input,
+.submitted-label-option > input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: #c62828;
+}
+.submitted-label-list {
+  max-height: 400px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overscroll-behavior: contain;
+}
+.submitted-label-list > p {
+  padding: 18px;
+}
+.submitted-label-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+.submitted-label-option:last-child {
+  border-bottom: 0;
+}
+.submitted-label-option:has(input:checked) {
+  background: var(--accent-soft);
+}
+.submitted-label-option:focus-within {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+.submitted-label-option > span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.submitted-label-option strong {
+  font-size: 14px;
+  color: var(--text);
+}
+.submitted-label-option span span,
+.submitted-label-option small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.submitted-label-picker .form-actions {
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+}
+.submitted-label-picker .info {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .submitted-label-picker {
+    padding: 14px;
+  }
+}

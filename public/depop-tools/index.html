@@ -2901,4 +2901,79 @@ render();
   });
   if(parent!==window)parent.postMessage({type:'gpop:theme-ready'},'*');
 }
-</script></body></html>
+</script>
+<script>
+// Only label bytes from the containing workspace enter this importer.
+async function importSubmittedLabels(message) {
+  const reply = (result) => parent.postMessage({type:'gpop:submitted-imported', id:message.id, ...result}, '*');
+  if (operation) {
+    reply({error:'The matcher is busy. Wait for the current operation to finish, then try again.'});
+    return;
+  }
+  let files;
+  try {
+    if (!Array.isArray(message.files) || !message.files.length || message.files.length > 10)
+      throw Error('Select 1–10 submitted labels to import.');
+    files = message.files.map(entry => {
+      if (!entry || typeof entry.id !== 'string' || typeof entry.name !== 'string' || !(entry.buffer instanceof ArrayBuffer))
+        throw Error('A submitted label could not be read.');
+      const file = new File([entry.buffer], entry.name, {type:entry.type});
+      if (!['application/pdf','image/png','image/jpeg'].includes(file.type) || !file.size || file.size > 10*1024*1024)
+        throw Error('Each submitted label must be a PDF, PNG, or JPG up to 10 MB.');
+      return {id:entry.id, file};
+    });
+  } catch(error) {
+    reply({error:error.message});
+    return;
+  }
+  const before = data.labels.length;
+  const issueStart = data.issues.length;
+  const hadMatches = data.labels.some(label => label.items.length || label.candidates.length);
+  const imported = data.workspaceImports || (data.workspaceImports = new Set());
+  let failure = '';
+  await run(async op => {
+    try {
+      for (const entry of files) {
+        cancelled(op);
+        if (imported.has(entry.id)) {
+          issue(entry.file.name, 'Already imported from this order. The existing label was kept.');
+          continue;
+        }
+        let file = entry.file;
+        if (file.type !== 'application/pdf') {
+          working('Preparing photo label '+file.name+'…');
+          const lib = ensure('PDFLib','pdf-lib');
+          const pdf = await lib.PDFDocument.create();
+          const bytes = await file.arrayBuffer();
+          const image = file.type === 'image/png' ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
+          const dimensions = image.width > image.height ? [432,288] : [288,432];
+          const page = pdf.addPage(dimensions);
+          const scale = Math.min(dimensions[0]/image.width, dimensions[1]/image.height);
+          const width = image.width*scale, height = image.height*scale;
+          page.drawImage(image,{x:(dimensions[0]-width)/2,y:(dimensions[1]-height)/2,width,height});
+          file = new File([await pdf.save()],file.name.replace(/\.[^.]+$/,'.pdf'),{type:'application/pdf'});
+        }
+        cancelled(op);
+        const previous = data.labels.length;
+        await importPDF([file],op);
+        if (data.labels.length > previous) imported.add(entry.id);
+      }
+    } catch(error) {
+      failure = error.message;
+      throw error;
+    } finally {
+      if (hadMatches) applyMatches(); else trackDuplicates();
+    }
+  });
+  const issues = data.issues.slice(issueStart);
+  if (failure) issues.push(failure);
+  const added = data.labels.length-before;
+  $('activity').textContent = added+' label page(s) imported from submitted orders. Review the labels and match them to your sales CSV.';
+  reply({added,issues});
+}
+window.addEventListener('message',event=>{
+  if (event.source !== parent || event.data?.type !== 'gpop:import-submitted' || typeof event.data.id !== 'string') return;
+  void importSubmittedLabels(event.data);
+});
+</script>
+</body></html>

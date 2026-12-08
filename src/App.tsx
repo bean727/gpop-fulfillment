@@ -2857,7 +2857,7 @@ export default function App() {
           )}
           {toolsOpened && (
             <div hidden={page !== "Depop Tools"}>
-              <DepopTools seller={!admin} onLabels={(files) => {
+              <DepopTools labels={rows("shipping_labels")} orders={rows("fulfillment_requests")} profiles={rows("profiles")} seller={!admin} onLabels={(files) => {
                 setMatchedLabels(files);
                 setNotice(`${files.length} prepared label(s) added. Choose the matching product and quantity before submitting.`);
                 navigate("Submit Shipping Label");
