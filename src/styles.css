@@ -2362,3 +2362,19 @@ button:focus-visible {
   margin-bottom: 18px;
   line-height: 1.6;
 }
+/* Account controls share the same responsive layout in light and dark mode. */
+.workspace-switch { width:100%; text-align:left; color:inherit; }
+.account-trigger { cursor:pointer; border:1px solid var(--border,#dce3ed); flex-shrink:0; }
+.account-switcher { display:grid; gap:16px; }
+.account-switcher .muted { margin:0; }
+.saved-accounts { display:grid; gap:10px; }
+.saved-account { display:flex; gap:8px; align-items:stretch; min-width:0; }
+.account-choice { flex:1; min-width:0; text-align:left; justify-content:flex-start; }
+.account-choice > span { flex:1; min-width:0; }
+.account-choice strong { display:block; overflow-wrap:anywhere; }
+.account-choice small { display:block; margin-top:4px; font-weight:400; }
+.account-choice:disabled { opacity:1; }
+.account-switcher form { padding-top:12px; border-top:1px solid var(--border,#dce3ed); }
+.auth-card .account-switcher { margin:20px 0; }
+
+.topbar-right button.account-trigger { display:inline-flex; width:40px; min-width:40px; height:40px; padding:0; }

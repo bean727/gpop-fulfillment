@@ -32,6 +32,9 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import AccountSwitcher from "./AccountSwitcher";
+import { accountStore, signOutCurrentAccount } from "./accountAuth";
+import { shippingChoices } from "./shippingChoices";
 import Brand, { BrandMark } from "./Brand";
 import JSZip from "jszip";
 import DepopTools from "./DepopTools";
@@ -245,6 +248,8 @@ export default function App() {
   useEffect(() => {
     if (page === "Depop Tools") setToolsOpened(true);
   }, [page]);
+  const accountId = useRef<string | null>(null);
+  const loadVersion = useRef(0);
   const maintenanceAttempt = useRef(0);
   const dataRef = useRef(data);
   dataRef.current = data;
@@ -253,6 +258,9 @@ export default function App() {
   const rows = (t: string) => data[t] || [];
   const reload = async () => {
     if (!db) return;
+    const version = ++loadVersion.current;
+    const expectedAccount = session?.user.id || null;
+    const current = () => version === loadVersion.current && expectedAccount === accountId.current;
     try {
       const next = Object.fromEntries(
         await Promise.all(tables.map(async (t) => [t, await read(t)])),
@@ -280,6 +288,7 @@ export default function App() {
       } else next.credit_ledger = await read("credit_ledger", { limit: 100 });
       try {
         const capabilities = await command("workspace_capabilities");
+        if (!current()) return;
         setAccountControls(capabilities.account_controls === true);
         setAutoApprovalControls(capabilities.auto_approval === true);
         next.seller_billing = capabilities.account_controls
@@ -302,10 +311,12 @@ export default function App() {
             capabilities.credit_request_management === true,
         );
       } catch {
+        if (!current()) return;
         setOrderManagement(false);
         setAccountControls(false);
         setAutoApprovalControls(false);
       }
+      if (!current()) return;
       setData(next);
       const paths = [...next.product_images, ...next.listing_assets].map(
         (i: Row) => i.path,
@@ -315,38 +326,51 @@ export default function App() {
           .from("product-assets")
           .createSignedUrls(paths, 3600);
         if (err) throw err;
+        if (!current()) return;
         setAssetUrls(
           Object.fromEntries((urls || []).map((u) => [u.path, u.signedUrl])),
         );
       }
     } catch (e) {
-      setError((e as Error).message);
+      if (current()) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
   useEffect(() => {
     if (!db) return;
-    db.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      if (!session) setLoading(false);
-    });
-    const {
-      data: { subscription },
-    } = db.auth.onAuthStateChange((event, s) => {
-      setSession(s);
-      if (
-        event === "PASSWORD_RECOVERY" ||
-        (event === "SIGNED_IN" && s?.user.user_metadata?.needs_password)
-      )
-        setRecovery(true);
-      if (!s) {
-        setData({});
-        setMatchedLabels([]);
-        setToolsOpened(false);
-        setLoading(false);
+    const acceptSession = (s: any, event = "INITIAL_SESSION") => {
+      const previous = accountId.current;
+      const next = s?.user.id || null;
+      if (s) {
+        try { accountStore.remember(s); } catch { /* Active sign-in still works when browser storage is full. */ }
+      } else if (event === "SIGNED_OUT" && previous) {
+        try { accountStore.forget(previous); } catch { /* Supabase still clears the active session. */ }
       }
+      if (previous !== next) {
+        accountId.current = next;
+        ++loadVersion.current;
+        setData({}); setAssetUrls({}); setModal(null); setMatchedLabels([]);
+        setToolsOpened(false); setNotice(""); setError(""); setBusy(false);
+        setSearch(""); setCategory("All categories"); setMobile(false);
+        setShowDeleted(false); setShowDeletedCredits(false); setShowSuspendedSellers(false);
+        setAccountControls(false); setAutoApprovalControls(false); setOrderManagement(false);
+        if (previous) setRecovery(false);
+        maintenanceAttempt.current = 0;
+        setLoading(!!s);
+        if (previous || (event === "SIGNED_IN" && !needsPasswordFlow)) {
+          setPage("Dashboard"); location.hash = "Dashboard";
+        }
+      }
+      setSession(s);
+      if (event === "PASSWORD_RECOVERY" || (event === "SIGNED_IN" && s?.user.user_metadata?.needs_password)) setRecovery(true);
+      if (!s) setLoading(false);
+    };
+    let receivedEvent = false;
+    const { data: { subscription } } = db.auth.onAuthStateChange((event, s) => {
+      receivedEvent = true; acceptSession(s, event);
     });
+    db.auth.getSession().then(({ data: { session } }) => { if (!receivedEvent) acceptSession(session); });
     return () => subscription.unsubscribe();
   }, []);
   useEffect(() => {
@@ -422,18 +446,25 @@ export default function App() {
     message = "Saved successfully",
   ) => {
     if (busy) return;
+    const expectedAccount = accountId.current;
     setBusy(true);
     setError("");
     try {
       await fn();
+      if (accountId.current !== expectedAccount) return;
       setNotice(message);
       setModal(null);
       await reload();
     } catch (e) {
-      setError((e as Error).message);
+      if (accountId.current === expectedAccount) setError((e as Error).message);
     } finally {
-      setBusy(false);
+      if (accountId.current === expectedAccount) setBusy(false);
     }
+  };
+  const openAccounts = () => {
+    if (busy || loading) return;
+    setMobile(false);
+    setModal(<Modal title="Switch account" close={() => setModal(null)}><AccountSwitcher currentId={session?.user.id} /></Modal>);
   };
   const act = (a: string, p: Row, msg?: string) =>
     run(() => command(a, p), msg);
@@ -2059,14 +2090,19 @@ export default function App() {
     content = (
       <FulfillmentForm
         initialLabels={matchedLabels}
+        onSavingChange={setBusy}
         openDepopTools={() => navigate("Depop Tools")}
         balances={balanceRows}
         products={rows("products")}
+        catalogCodes={rows("product_catalog_codes")}
         allowUncredited={profile?.allow_uncredited_items === true}
         variants={rows("product_variants")}
         productName={productName}
         onSubmit={async (p) => {
+          if (accountId.current !== session?.user.id) throw new Error("The active account changed. Review this request before submitting.");
+          const expectedAccount = accountId.current;
           const res = await command("submit_fulfillment", p);
+          if (accountId.current !== expectedAccount) return;
           await reload();
           const list = await read("fulfillment_requests");
           setNotice(
@@ -2693,7 +2729,7 @@ export default function App() {
         >
           <Brand />
         </button>
-        <div className="workspace-switch">
+        <button type="button" className="workspace-switch" aria-label="Switch account" disabled={busy || loading} onClick={openAccounts}>
           <div className="workspace-icon">
             <ShoppingBag size={18} />
           </div>
@@ -2702,7 +2738,7 @@ export default function App() {
             <small>PRIVATE BETA</small>
           </span>
           <ChevronDown size={15} />
-        </div>
+        </button>
         <p className="nav-label">{admin ? "ADMINISTRATION" : "WORKSPACE"}</p>
         <nav>
           {nav.map(([label, Icon]) => (
@@ -2743,7 +2779,7 @@ export default function App() {
             <Settings size={16} />
           </button>
           {session && (
-            <button className="signout" onClick={() => void db!.auth.signOut()}>
+            <button className="signout" disabled={busy || loading} onClick={() => void run(signOutCurrentAccount, "Signed out of this account.")}>
               <LogOut size={14} />
               Sign out
             </button>
@@ -2780,9 +2816,9 @@ export default function App() {
               <Bell size={19} />
               {unread > 0 && <i />}
             </button>
-            <span className="avatar small-avatar">
+            <button type="button" className="avatar small-avatar account-trigger" aria-label="Switch account" title="Switch account" disabled={busy || loading} onClick={openAccounts}>
               {(profile?.name || "RW").slice(0, 2).toUpperCase()}
-            </span>
+            </button>
           </div>
         </header>
         <nav className="mobile-tabs" aria-label="Quick navigation">
@@ -2996,18 +3032,22 @@ function Profit({ cost, resale }: { cost: number; resale: number }) {
 
 function FulfillmentForm({
   initialLabels,
+  onSavingChange,
   openDepopTools,
   balances,
   products,
+  catalogCodes,
   allowUncredited,
   variants,
   productName,
   onSubmit,
 }: {
   initialLabels: File[];
+  onSavingChange: (saving: boolean) => void;
   openDepopTools: () => void;
   balances: Row[];
   products: Row[];
+  catalogCodes: Row[];
   allowUncredited: boolean;
   variants: Row[];
   productName: (id: string) => string;
@@ -3015,6 +3055,7 @@ function FulfillmentForm({
 }) {
   const [step, setStep] = useState(1),
     [vid, setVid] = useState(""),
+    [itemSearch, setItemSearch] = useState(""),
     [uncredited, setUncredited] = useState(false),
     [quantity, setQuantity] = useState(1),
     [files, setFiles] = useState<File[]>(initialLabels),
@@ -3024,6 +3065,7 @@ function FulfillmentForm({
     [error, setError] = useState(""),
     [saving, setSaving] = useState(false),
     [previews, setPreviews] = useState<string[]>([]);
+  useEffect(() => { onSavingChange(saving); return () => onSavingChange(false); }, [saving, onSavingChange]);
   const key = useRef(crypto.randomUUID()),
     paths = useRef<Row[]>([]);
   const selectedVariant = variants.find((v) => v.id === vid);
@@ -3031,7 +3073,10 @@ function FulfillmentForm({
   const available = uncredited
     ? selectedVariant ? selectedVariant.stock - selectedVariant.committed : 100000
     : balances.find((b) => b.variant_id === vid)?.available || 0;
-  const selectedName = productName(vid);
+  const allChoices = shippingChoices(products, variants, balances, catalogCodes, uncredited, "");
+  const choices = shippingChoices(products, variants, balances, catalogCodes, uncredited, itemSearch);
+  const selectedChoice = allChoices.find((choice) => choice.id === vid);
+  const selectedName = selectedChoice?.name || productName(vid);
   const selectionValid = !!selectedProduct && !selectedProduct.archived && (!uncredited || allowUncredited);
   useEffect(() => {
     const urls = files.map((f) => URL.createObjectURL(f));
@@ -3145,13 +3190,16 @@ function FulfillmentForm({
           <>
           {allowUncredited && <Field label="Fulfillment type">
             <select value={uncredited ? "uncredited" : "credited"} onChange={(e) => {
-              setUncredited(e.target.value === "uncredited"); setVid(""); setQuantity(1); key.current = crypto.randomUUID();
+              setUncredited(e.target.value === "uncredited"); setVid(""); setItemSearch(""); setQuantity(1); key.current = crypto.randomUUID();
             }}>
               <option value="credited">Use product credits</option>
               <option value="uncredited">Uncredited item · no credits charged</option>
             </select>
           </Field>}
           {uncredited && <p className="info">No credits will be reserved or used, and no payment or outstanding balance will be added.</p>}
+          <Field label="Search items by code or name">
+            <input type="search" value={itemSearch} placeholder="Search codes, names, or SKUs…" onChange={(e) => setItemSearch(e.target.value)} />
+          </Field>
           <Field label="Product & variant">
             <select
               value={vid}
@@ -3161,23 +3209,13 @@ function FulfillmentForm({
               }}
             >
               <option value="">Select a product</option>
-              {uncredited ? products.filter((p) => !p.archived).sort((a,b) => a.name.localeCompare(b.name)).flatMap((p) => {
-                const options = variants.filter((v) => v.product_id === p.id);
-                return options.length ? options.map((v) => <option key={v.id} value={v.id} disabled={v.stock - v.committed < 1}>{productName(v.id)} · {v.stock - v.committed} units available</option>) : [<option key={p.id} value={p.id}>{p.name} · stock not tracked</option>];
-              }) : balances
-                .filter(
-                  (b) =>
-                    b.available > 0 &&
-                    variants.some((v) => v.id === b.variant_id && products.some((p) => p.id === v.product_id && !p.archived)),
-                )
-                .map((b) => (
-                  <option key={b.variant_id} value={b.variant_id}>
-                    {productName(b.variant_id)} · {b.available} credits
-                    available
-                  </option>
-                ))}
+              {selectedChoice && !choices.some((choice) => choice.id === vid) && <option value={selectedChoice.id}>{selectedChoice.name} · selected</option>}
+              {choices.map((choice) => <option key={choice.id} value={choice.id} disabled={choice.available < 1}>
+                {choice.name} · {uncredited ? choice.stockTracked ? `${choice.available} units available` : "stock not tracked" : `${choice.available} credits available`}
+              </option>)}
             </select>
           </Field>
+          <p className="muted" role="status">{choices.length ? `${choices.length} matching item${choices.length === 1 ? "" : "s"}` : "No matching items. Try another code or name."}{selectedChoice && !choices.some((choice) => choice.id === vid) ? ` Selected: ${selectedName}.` : ""}</p>
           </>
         )}
         {step === 2 && (
@@ -3340,6 +3378,7 @@ function Auth({
   onError: (s: string) => void;
   error: string;
 }) {
+  const [email, setEmail] = useState("");
   const [reset, setReset] = useState(false),
     [sent, setSent] = useState(false),
     [busy, setBusy] = useState(false);
@@ -3394,9 +3433,10 @@ function Auth({
             ? "We’ll email you a secure password reset link."
             : "Sign in to find your next bestseller."}
         </p>
+        {!reset && <AccountSwitcher signInPage onSignInAgain={(email) => { setEmail(email); requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[name="password"]')?.focus()); }} />}
         <form onSubmit={submit}>
           <Field label="Email address">
-            <input name="email" type="email" autoComplete="email" required />
+            <input name="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </Field>
           {!reset && (
             <Field label="Password">
