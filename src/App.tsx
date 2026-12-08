@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import Brand, { BrandMark } from "./Brand";
 import JSZip from "jszip";
+import DepopTools from "./DepopTools";
 import ListingPhoto from "./ListingPhoto";
 import LabelStorageCheck from "./LabelStorageCheck";
 import SellerAutoApproval from "./SellerAutoApproval";
@@ -71,6 +72,7 @@ const sellerNav = [
   ["Submit Shipping Label", Upload],
   ["My Orders", Truck],
   ["Activity", History],
+  ["Depop Tools", Package],
   ["Settings", Settings],
 ] as const;
 const adminNav = [
@@ -82,6 +84,7 @@ const adminNav = [
   ["Credit Requests", Coins],
   ["Fulfillment", Truck],
   ["Activity Logs", History],
+  ["Depop Tools", Package],
   ["Settings", Settings],
 ] as const;
 const tables = [
@@ -223,6 +226,8 @@ export default function App() {
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
     [modal, setModal] = useState<ReactNode>(null),
+    [matchedLabels, setMatchedLabels] = useState<File[]>([]),
+    [toolsOpened, setToolsOpened] = useState(false),
     [showDeleted, setShowDeleted] = useState(false),
     [showDeletedCredits, setShowDeletedCredits] = useState(false),
     [showSuspendedSellers, setShowSuspendedSellers] = useState(false),
@@ -235,6 +240,9 @@ export default function App() {
     [mobile, setMobile] = useState(false),
     [recovery, setRecovery] = useState(needsPasswordFlow),
     [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (page === "Depop Tools") setToolsOpened(true);
+  }, [page]);
   const maintenanceAttempt = useRef(0);
   const dataRef = useRef(data);
   dataRef.current = data;
@@ -332,6 +340,8 @@ export default function App() {
         setRecovery(true);
       if (!s) {
         setData({});
+        setMatchedLabels([]);
+        setToolsOpened(false);
         setLoading(false);
       }
     });
@@ -2039,9 +2049,13 @@ export default function App() {
         )}
       </>
     );
+  else if (page === "Depop Tools")
+    content = null;
   else if (page === "Submit Shipping Label")
     content = (
       <FulfillmentForm
+        initialLabels={matchedLabels}
+        openDepopTools={() => navigate("Depop Tools")}
         balances={balanceRows}
         variants={rows("product_variants")}
         productName={productName}
@@ -2052,6 +2066,7 @@ export default function App() {
           setNotice(
             `Fulfillment submitted: ${list.find((o) => o.id === res.id)?.reference || res.id}`,
           );
+          setMatchedLabels([]);
           navigate("My Orders");
         }}
       />
@@ -2636,6 +2651,7 @@ export default function App() {
     "My Credits": "Your products. Your credits. Ready when you are.",
     "Credit Requests": "A clear view of your product credit requests.",
     "Submit Shipping Label": "You made the sale. Let’s get it on its way.",
+    "Depop Tools": "Match sales to shipping labels and prepare box labels.",
     "My Orders": "Follow every order from label to doorstep.",
     Inventory: "Keep every unit and commitment accounted for.",
     "Payment Verification":
@@ -2836,6 +2852,15 @@ export default function App() {
               </button>
             </div>
           )}
+          {toolsOpened && (
+            <div hidden={page !== "Depop Tools"}>
+              <DepopTools seller={!admin} onLabels={(files) => {
+                setMatchedLabels(files);
+                setNotice(`${files.length} prepared label(s) added. Choose the matching product and quantity before submitting.`);
+                navigate("Submit Shipping Label");
+              }} />
+            </div>
+          )}
           {loading ? (
             <div className="empty">
               <div className="spinner" />
@@ -2938,11 +2963,15 @@ function Profit({ cost, resale }: { cost: number; resale: number }) {
 }
 
 function FulfillmentForm({
+  initialLabels,
+  openDepopTools,
   balances,
   variants,
   productName,
   onSubmit,
 }: {
+  initialLabels: File[];
+  openDepopTools: () => void;
   balances: Row[];
   variants: Row[];
   productName: (id: string) => string;
@@ -2951,8 +2980,8 @@ function FulfillmentForm({
   const [step, setStep] = useState(1),
     [vid, setVid] = useState(""),
     [quantity, setQuantity] = useState(1),
-    [files, setFiles] = useState<File[]>([]),
-    [marketplace, setMarketplace] = useState("eBay"),
+    [files, setFiles] = useState<File[]>(initialLabels),
+    [marketplace, setMarketplace] = useState(initialLabels.length ? "Depop" : "eBay"),
     [orderId, setOrderId] = useState(""),
     [notes, setNotes] = useState(""),
     [error, setError] = useState(""),
@@ -3032,6 +3061,10 @@ function FulfillmentForm({
   };
   return (
     <div className="panel fulfillment-form">
+      <div className="panel-heading">
+        <p>{files.length ? `${files.length} label file(s) ready to review.` : "Preparing Depop orders?"}</p>
+        <button type="button" onClick={openDepopTools}>Open Depop Tools</button>
+      </div>
       <div className="wizard-steps">
         {[
           "Product",

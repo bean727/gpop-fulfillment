@@ -1,0 +1,89 @@
+import { expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+
+const html = readFileSync(
+  new URL("../public/depop-tools/index.html", import.meta.url),
+  "utf8",
+);
+const exportFunction = html.slice(
+  html.indexOf("async function exportLabels("),
+  html.indexOf("function connectUpload("),
+);
+function exportContext(
+  labels: { id: string; confirmed: boolean }[],
+  selected: string[] = [],
+) {
+  const status = { textContent: "" };
+  const sent: unknown[] = [];
+  const built: string[][] = [];
+  const context = {
+    operation: null,
+    data: { labels, selected: new Set(selected), sales: [] },
+    prefs: {},
+    $: () => status,
+    canExport: (label: { confirmed: boolean }) => label.confirmed,
+    unresolvedLabel: () => false,
+    run: async (task: (op: object) => Promise<void>) => task({}),
+    cancelled: () => {},
+    working: () => {},
+    updateIndividual: () => {},
+    filename: (label: { id: string }) => label.id + ".pdf",
+    buildPDF: async (items: { id: string }[]) => {
+      built.push(items.map((item) => item.id));
+      return new TextEncoder().encode("%PDF-1.7\n" + items[0].id);
+    },
+    parent: { postMessage: (...args: unknown[]) => sent.push(args) },
+  };
+  runInNewContext(exportFunction, context);
+  return {
+    context: context as typeof context & {
+      exportLabels: (kind: string) => Promise<void>;
+    },
+    sent,
+    built,
+    status,
+  };
+}
+it("hands each confirmed package to fulfillment as its own PDF and skips unresolved labels", async () => {
+  const { context, sent, built } = exportContext([
+    { id: "one", confirmed: true },
+    { id: "two", confirmed: true },
+    { id: "review", confirmed: false },
+  ]);
+  await context.exportLabels("fulfillment");
+  expect(built).toEqual([["one"], ["two"]]);
+  expect(sent).toHaveLength(1);
+  const [message, , buffers] = sent[0] as [
+    { type: string; files: { name: string; buffer: ArrayBuffer }[] },
+    string,
+    ArrayBuffer[],
+  ];
+  expect(message.type).toBe("gpop:matched-labels");
+  expect(message.files.map((file) => file.name)).toEqual([
+    "one.pdf",
+    "two.pdf",
+  ]);
+  expect(buffers).toHaveLength(2);
+  expect(new TextDecoder().decode(message.files[0].buffer)).toContain("%PDF-");
+});
+it("sends only selected confirmed packages when a selection exists", async () => {
+  const { context, built } = exportContext(
+    [
+      { id: "one", confirmed: true },
+      { id: "two", confirmed: true },
+    ],
+    ["two"],
+  );
+  await context.exportLabels("fulfillment");
+  expect(built).toEqual([["two"]]);
+});
+it("keeps oversized batches in the matcher for the seller to narrow down", async () => {
+  const { context, sent, built, status } = exportContext(
+    Array.from({ length: 11 }, (_, i) => ({ id: String(i), confirmed: true })),
+  );
+  await context.exportLabels("fulfillment");
+  expect(sent).toHaveLength(0);
+  expect(built).toHaveLength(0);
+  expect(status.textContent).toContain("up to 10");
+});

@@ -31,6 +31,7 @@ export function routeFromHash(hash: string) {
       "My Credits",
       "Credit Requests",
       "Submit Shipping Label",
+      "Depop Tools",
       "My Orders",
       "Activity",
       "Settings",

@@ -2346,3 +2346,19 @@ button:focus-visible {
 .listing-photo .upload-link:has(input:disabled) {
   opacity: 0.55;
 }
+
+.depop-tools {
+  min-width: 0;
+}
+
+.depop-tools > iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: #f5f7fa;
+}
+
+.depop-tools > .info {
+  margin-bottom: 18px;
+  line-height: 1.6;
+}
