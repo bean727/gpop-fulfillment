@@ -1,0 +1,336 @@
+:root {
+  color-scheme: light;
+  --page: #f6f7f9;
+  --surface: #fff;
+  --surface-raised: #f0f3f7;
+  --text: #233047;
+  --heading: #172740;
+  --muted: #52667d;
+  --border: #dce3ec;
+  --accent-soft: #fbe8e8;
+  --accent-text: #a31820;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #10151e;
+  --surface: #19212e;
+  --surface-raised: #232e3e;
+  --text: #e0e7f0;
+  --heading: #f3f6fc;
+  --muted: #aebdd0;
+  --border: #364357;
+  --accent-soft: #42232d;
+  --accent-text: #ff9fa6;
+}
+html,
+body {
+  background: var(--page);
+  color: var(--text);
+}
+.theme-toggle {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--surface);
+}
+.theme-toggle:hover {
+  background: var(--surface-raised);
+}
+.auth-appearance {
+  display: none;
+}
+body:has(.auth-wrap) .auth-appearance {
+  display: block;
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top));
+  right: 18px;
+  z-index: 50;
+}
+.appearance-settings {
+  align-self: start;
+}
+.appearance-settings .field {
+  margin-top: 20px;
+}
+.depop-tools > .info {
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  font-size: 14px;
+  max-width: none;
+}
+.depop-tools > iframe {
+  background: var(--page);
+  border-radius: 12px;
+}
+.panel-heading p,
+.page-heading p,
+.stat-label,
+.seller-row p,
+.field > span,
+.muted {
+  color: var(--muted);
+}
+.stat-label,
+.seller-row p,
+.field > span {
+  font-size: 14px;
+}
+.table-wrap table,
+td strong {
+  font-size: 14px;
+}
+th,
+.badge {
+  font-size: 12px;
+}
+
+html[data-theme="dark"]
+  :is(
+    h1,
+    h2,
+    h3,
+    .brand,
+    .stat > strong,
+    .step-row strong,
+    .product-body h3,
+    .price-line strong,
+    .total strong,
+    .credit-numbers strong,
+    .help-strip strong,
+    .specs b,
+    td strong
+  ) {
+  color: var(--heading);
+}
+html[data-theme="dark"]
+  :is(
+    .sidebar,
+    .topbar,
+    .panel,
+    .stat,
+    .product-card,
+    .credit-card,
+    .modal,
+    .toolbar,
+    .calculator,
+    .toast,
+    .auth-wrap,
+    .mobile-tabs,
+    .image-tag,
+    .floating-check,
+    .listing-photo-frame
+  ) {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+html[data-theme="dark"]
+  :is(
+    input,
+    textarea,
+    select,
+    .secondary,
+    button.secondary,
+    .details-button,
+    .asset,
+    .white-button,
+    .table-actions > button,
+    .admin-card-actions > button,
+    .button-row > button:not(.primary),
+    .listing-photo .upload-link
+  ) {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+html[data-theme="dark"] :is(input, textarea)::placeholder {
+  color: #8c9eb5;
+}
+html[data-theme="dark"]
+  :is(
+    .workspace-switch,
+    .panel-heading,
+    .seller-row,
+    .variant-row,
+    .notification-row,
+    .step-row,
+    .form-actions,
+    .wizard-steps,
+    .total,
+    .product-meta,
+    .details-button,
+    .admin-card-actions,
+    .sidebar-bottom,
+    footer,
+    th,
+    td,
+    .user,
+    .specs
+  ) {
+  border-color: var(--border);
+}
+html[data-theme="dark"]
+  :is(
+    .workspace-icon,
+    .avatar,
+    .beta-pill,
+    .step-number,
+    .help-icon,
+    .empty-icon,
+    .product-image,
+    .dropzone,
+    .search kbd,
+    .wizard-steps span,
+    .navigation-close,
+    th
+  ) {
+  background: var(--surface-raised);
+  color: var(--muted);
+  border-color: var(--border);
+}
+html[data-theme="dark"]
+  :is(
+    small,
+    .muted,
+    .page-eyebrow,
+    .page-heading p,
+    .nav-label,
+    .workspace-switch small,
+    .user small,
+    .stat-label,
+    .stat > span,
+    .panel-heading p,
+    .step-row p,
+    .step-row > svg,
+    .help-strip p,
+    .results,
+    .results span,
+    .product-meta,
+    .price-line > span:last-child,
+    .credit-numbers span,
+    .credit-card > p,
+    .field > span,
+    .breadcrumbs,
+    .breadcrumbs span,
+    .bell,
+    .mobile-menu,
+    .modal-head button,
+    .toast button,
+    .wizard-steps small,
+    .dropzone span,
+    .notification-row p,
+    .catalog-foot,
+    .auth-footer,
+    .auth-card > p,
+    footer,
+    td,
+    .variant-row p,
+    .variant-row small
+  ) {
+  color: var(--muted);
+}
+html[data-theme="dark"]
+  :is(
+    nav button,
+    .panel-heading > button:not(.primary),
+    .user,
+    .signout,
+    .text-button,
+    .partner-card button
+  ) {
+  color: var(--text);
+}
+html[data-theme="dark"] nav button:hover {
+  background: var(--surface-raised);
+}
+html[data-theme="dark"]
+  :is(
+    .sidebar nav button.active,
+    .mobile-tabs button[aria-current="page"],
+    .wizard-steps .current span
+  ) {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+html[data-theme="dark"] :is(.partner-card, .setup-banner, .info) {
+  background: var(--surface-raised);
+  border-color: var(--border);
+  color: var(--text);
+}
+html[data-theme="dark"]
+  :is(
+    .setup-banner strong,
+    .setup-banner span,
+    .partner-card strong,
+    .partner-card p,
+    .dropzone strong,
+    .profit-line,
+    .profit-line strong,
+    .calculator small
+  ) {
+  color: var(--muted);
+}
+html[data-theme="dark"] :is(button.primary, .table-actions > button.primary) {
+  background: #c62828;
+  color: #fff;
+  border-color: #c62828;
+}
+html[data-theme="dark"] button.primary:not(:disabled):hover {
+  background: #a51d24;
+}
+html[data-theme="dark"] :is(button:disabled, button:disabled:hover) {
+  background: #293446;
+  color: #9eacbf;
+  border-color: #445166;
+}
+html[data-theme="dark"] .badge {
+  background: #42391f;
+  color: #f1d48b;
+}
+html[data-theme="dark"] .badge.green {
+  background: #193b30;
+  color: #9bdfb9;
+}
+html[data-theme="dark"] .badge.red {
+  background: #42232d;
+  color: #ffb1b6;
+}
+html[data-theme="dark"] .toast {
+  color: #a6e3bf;
+}
+html[data-theme="dark"] :is(.toast.error, .listing-photo-error) {
+  color: #ffb1b6;
+}
+html[data-theme="dark"] .welcome h2,
+html[data-theme="dark"] .auth-story h1,
+html[data-theme="dark"] .brand.light {
+  color: #fff;
+}
+html[data-theme="dark"] .overlay {
+  background: #05080fbd;
+}
+@media (max-width: 760px) {
+  .topbar-right {
+    gap: 8px;
+  }
+  .topbar-right .small-avatar {
+    display: none;
+  }
+  .breadcrumbs {
+    min-width: 0;
+  }
+  .depop-tools > .info {
+    padding: 14px;
+  }
+  .toast {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  .toast.error {
+    bottom: calc(145px + env(safe-area-inset-bottom));
+  }
+}

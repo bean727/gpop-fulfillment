@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { matchedLabelFiles } from "./labelBridge";
+import { useTheme } from "./Theme";
 
 export default function DepopTools({
   seller,
@@ -9,6 +10,15 @@ export default function DepopTools({
   onLabels: (files: File[]) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const { theme } = useTheme();
+  const initialTheme = useRef(theme);
+  const currentTheme = useRef(theme);
+  currentTheme.current = theme;
+  const sendTheme = () =>
+    frame.current?.contentWindow?.postMessage(
+      { type: "gpop:theme", theme: currentTheme.current },
+      "*",
+    );
   const [height, setHeight] = useState(1000);
   const [error, setError] = useState("");
   const callback = useRef(onLabels);
@@ -21,6 +31,7 @@ export default function DepopTools({
       )
         return;
       const message = event.data;
+      if (message?.type === "gpop:theme-ready") sendTheme();
       if (
         message?.type === "gpop:tools-height" &&
         Number.isFinite(message.height) &&
@@ -43,6 +54,7 @@ export default function DepopTools({
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
   }, [seller]);
+  useEffect(sendTheme, [theme]);
   return (
     <section className="depop-tools">
       <p className="info">
@@ -61,7 +73,8 @@ export default function DepopTools({
       <iframe
         ref={frame}
         title="Depop shipping matcher and box label printer"
-        src={`/depop-tools/index.html?fulfillment=${seller ? "1" : "0"}`}
+        src={`/depop-tools/index.html?fulfillment=${seller ? "1" : "0"}&theme=${initialTheme.current}`}
+        onLoad={sendTheme}
         sandbox="allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals"
         style={{ height }}
       />

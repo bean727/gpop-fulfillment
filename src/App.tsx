@@ -35,6 +35,7 @@ import {
 import Brand, { BrandMark } from "./Brand";
 import JSZip from "jszip";
 import DepopTools from "./DepopTools";
+import { AppearanceSettings, ThemeToggle } from "./Theme";
 import ListingPhoto from "./ListingPhoto";
 import LabelStorageCheck from "./LabelStorageCheck";
 import SellerAutoApproval from "./SellerAutoApproval";
@@ -2366,6 +2367,7 @@ export default function App() {
   else if (page === "Settings")
     content = (
       <div className="settings-grid">
+        <AppearanceSettings />
         {import.meta.env.DEV && admin && <LabelStorageCheck />}
         <section className="panel padded">
           <h3>Profile</h3>
@@ -2747,6 +2749,7 @@ export default function App() {
             <span>{page}</span>
           </div>
           <div className="topbar-right">
+            <ThemeToggle />
             <span className="beta-pill">
               <span />
               Private beta
