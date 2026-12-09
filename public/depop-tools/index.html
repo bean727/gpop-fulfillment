@@ -334,7 +334,7 @@ dialog{color:#f0f4ff;background:var(--panel);border:1px solid var(--line);border
 <label>Padding (pt)<input type="number" data-setting="padding" min="0" max="10" step="1"></label>
 <label>Line spacing (×)<input type="number" data-setting="spacing" min="1" max="2" step="0.1"></label></div>
 <div class="checks controls"><label><input type="checkbox" data-setting="sku"> Include SKU</label><label><input type="checkbox" data-setting="quantity"> Show item count</label><label><input type="checkbox" data-setting="buyer"> Include buyer username</label></div>
-<div id="editor" class="editor"></div></div></div>
+<div class="box uploads"><label class="row"><input id="manual-text-position" type="checkbox"> Position text box manually</label><p>For PNG/photo labels or when automatic placement fails: drag a box on the Original preview, or adjust the percentages below. Keep the box clear of addresses and barcodes. Alignment applies inside this box.</p><div id="manual-text-controls" class="form-grid" hidden><label>Left (%)<input id="text-left" type="number" min="0" max="95" step="0.5"></label><label>Top (%)<input id="text-top" type="number" min="0" max="95" step="0.5"></label><label>Width (%)<input id="text-width" type="number" min="5" max="100" step="0.5"></label><label>Height (%)<input id="text-height" type="number" min="5" max="100" step="0.5"></label></div></div><div id="editor" class="editor"></div></div></div>
 <div class="box review-preview" id="preview-start"><div class="row spread"><h3>PDF preview</h3><div class="controls"><label class="field">Preview label<select id="preview-label" style="max-width:min(24rem,75vw)"></select></label><label>Zoom <input type="range" id="zoom" min="40" max="200" value="100" step="10"></label><output id="zoom-value">100%</output><button id="individual">Download this label</button></div></div>
 <p id="live-item-text" class="uploads" aria-label="Text on the preview label" aria-live="polite"></p>
 <p id="preview-message" class="notice" role="status"></p>
@@ -1834,7 +1834,7 @@ async function cropToolLabel(label) {
     const previous=label.source;previous.count--;
     if(previous.isCrop){data.pdf=data.pdf.filter(s=>s!==previous);data.pdfSeen.delete(previous.key);await previous.doc.destroy().catch(()=>{});}
     replacement.source.isCrop=true;
-    Object.assign(label,{source:replacement.source,n:replacement.n,info:replacement.info,error:replacement.error,cropWarning:'',footer:null});
+    Object.assign(label,{source:replacement.source,n:replacement.n,info:replacement.info,error:replacement.error,cropWarning:'',footer:null,textBox:null});
     if(label.workspaceLabelId){label.status='Confirmed';label.manual=true;label.reason='Items assigned from the original GPOP fulfillment order. Label crop reviewed.';}
     applyMatches();clearPreview();
     if(active===label)openReview(label);
@@ -1845,7 +1845,7 @@ async function restoreToolLabel(label) {
   if(operation||!label.cropOriginal)return;
   await run(async()=>{
     const previous=label.source;previous.count--;
-    Object.assign(label,label.cropOriginal);label.source.count++;label.cropOriginal=null;label.footer=null;
+    Object.assign(label,label.cropOriginal);label.source.count++;label.cropOriginal=null;label.footer=null;label.textBox=null;
     data.pdf=data.pdf.filter(s=>s!==previous);data.pdfSeen.delete(previous.key);await previous.doc.destroy().catch(()=>{});
     applyMatches();clearPreview();if(active===label)openReview(label);
     $('activity').textContent='Original label restored.';
@@ -2115,6 +2115,7 @@ function updateIndividual() {
 function openReview(l,preview=false) {
   if (l!==active) clearPreview();
   active=l;
+  syncManualTextPosition();
   const suggested=recommendedSale(l,assignedIDs());
   draft=new Set((suggested?.items || l.items).map(s=>s.id));
   const numbers=[...new Set(previewItems().map(s=>s.tracking).filter(Boolean))];
@@ -2230,6 +2231,35 @@ function keepCopy() {
 function persistPrefs() {
   try { localStorage.setItem(preferenceKey,JSON.stringify(prefs)); } catch {}
 }
+function manualTextBox(left,top,width,height) {
+  const clamp=(n,min,max)=>Math.max(min,Math.min(max,Number.isFinite(Number(n))?Number(n):min));
+  left=clamp(left,0,95)/100;top=clamp(top,0,95)/100;
+  width=clamp(width,5,100)/100;height=clamp(height,5,100)/100;
+  return {left,top,right:Math.min(1,left+width),bottom:Math.min(1,top+height)};
+}
+function syncManualTextPosition() {
+  const box=active?.textBox;
+  $('manual-text-position').checked=!!box;
+  $('manual-text-controls').hidden=!box;
+  if(box)for(const [id,value] of [['left',box.left],['top',box.top],['width',box.right-box.left],['height',box.bottom-box.top]])$('text-'+id).value=String(Math.round(value*1000)/10);
+  const original=$('open-hd-original');original.style.position='relative';original.style.width='fit-content';
+  let outline=$('manual-text-outline');
+  if(!outline){outline=create('div');outline.id='manual-text-outline';outline.style.cssText='position:absolute;border:2px dashed #e02b32;pointer-events:none;box-sizing:border-box';original.append(outline);}
+  outline.hidden=!box;
+  $('original').style.touchAction=box?'none':'';
+  $('original').style.cursor=box?'crosshair':'';
+  if(box){outline.style.left=box.left*100+'%';outline.style.top=box.top*100+'%';outline.style.width=(box.right-box.left)*100+'%';outline.style.height=(box.bottom-box.top)*100+'%';}
+}
+$('manual-text-position').onchange=()=>{if(!active)return;active.textBox=$('manual-text-position').checked?manualTextBox(5,86,65,12):null;syncManualTextPosition();schedulePreview(0);};
+for(const id of ['left','top','width','height'])$('text-'+id).oninput=()=>{if(!active)return;active.textBox=manualTextBox(...['left','top','width','height'].map(edge=>Number($('text-'+edge).value)));syncManualTextPosition();schedulePreview();};
+let textBoxDrag=null;
+const originalTextCanvas=$('original');
+function textPositionPoint(event){const r=originalTextCanvas.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(event.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(event.clientY-r.top)/r.height))};}
+originalTextCanvas.addEventListener('pointerdown',event=>{if(!active?.textBox||event.button!==0)return;event.preventDefault();textBoxDrag=textPositionPoint(event);originalTextCanvas.setPointerCapture(event.pointerId);});
+originalTextCanvas.addEventListener('pointermove',event=>{if(!textBoxDrag||!active)return;const p=textPositionPoint(event),left=Math.min(p.x,textBoxDrag.x),top=Math.min(p.y,textBoxDrag.y);active.textBox=manualTextBox(left*100,top*100,Math.abs(p.x-textBoxDrag.x)*100,Math.abs(p.y-textBoxDrag.y)*100);syncManualTextPosition();});
+originalTextCanvas.addEventListener('pointerup',()=>{if(textBoxDrag){textBoxDrag=null;schedulePreview(0);}});
+originalTextCanvas.addEventListener('pointercancel',()=>{textBoxDrag=null;});
+$('open-hd-original').addEventListener('click',event=>{if(active?.textBox){event.preventDefault();event.stopImmediatePropagation();}},true);
 for (const input of document.querySelectorAll('[data-setting]')) {
   const key=input.dataset.setting;
   if (input.type==='checkbox') input.checked=prefs[key];
@@ -2380,7 +2410,7 @@ async function labelGeometry(l) {
 async function layoutItemText(doc,l,items,settings,geometry) {
   const lib=ensure('PDFLib','pdf-lib');
   const {width,height}=geometry;
-  const footer=await findLabelFooter(l);
+  const footer=l.textBox || await findLabelFooter(l);
   if (!footer) throw Error('No clear space was found to the left of the square barcode in the lower box.');
   const blocks=packingText(l,items,settings);
   const font=await doc.embedFont(settings.weight==='bold'?lib.StandardFonts.HelveticaBold:lib.StandardFonts.Helvetica);
