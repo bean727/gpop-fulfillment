@@ -81,6 +81,120 @@
     });
     return output.save();
   }
+  // Only recognize a nearly 4x6-inch content block on a letter/A4-size page.
+  // All visible ink must fit inside it; extra instructions or multiple labels fail this check.
+  function autoCropPlan(viewport, bounds) {
+    if (!bounds) return null;
+    const { width, height } = viewport;
+    if (Math.min(width, height) < 550 || Math.max(width, height) > 900)
+      return null;
+    const inkWidth = (bounds.right - bounds.left) * width,
+      inkHeight = (bounds.bottom - bounds.top) * height;
+    const short = Math.min(inkWidth, inkHeight),
+      long = Math.max(inkWidth, inkHeight),
+      ratio = short / long;
+    if (
+      short < 260 ||
+      short > 320 ||
+      long < 390 ||
+      long > 480 ||
+      ratio < 0.62 ||
+      ratio > 0.71 ||
+      inkWidth * inkHeight > width * height * 0.65
+    )
+      return null;
+    const landscape = inkWidth > inkHeight;
+    const targetWidth = landscape ? 432 : 288,
+      targetHeight = landscape ? 288 : 432;
+    // Give every edge at least two PDF points of breathing room.
+    const scale = Math.max(
+      (inkWidth + 4) / targetWidth,
+      (inkHeight + 4) / targetHeight,
+    );
+    const cropWidth = targetWidth * scale,
+      cropHeight = targetHeight * scale;
+    const cx = ((bounds.left + bounds.right) * width) / 2,
+      cy = ((bounds.top + bounds.bottom) * height) / 2;
+    const rect = {
+      left: (cx - cropWidth / 2) / width,
+      right: (cx + cropWidth / 2) / width,
+      top: (cy - cropHeight / 2) / height,
+      bottom: (cy + cropHeight / 2) / height,
+    };
+    if (rect.left < 0 || rect.top < 0 || rect.right > 1 || rect.bottom > 1)
+      return null;
+    return { ...pdfBounds(viewport, rect), targetWidth, targetHeight };
+  }
+  async function normalizedPdfBytes(bytes, plans, PDFLib) {
+    const source = await PDFLib.PDFDocument.load(bytes),
+      output = await PDFLib.PDFDocument.create();
+    for (let index = 0; index < source.getPageCount(); index++) {
+      const plan = plans.get(index);
+      if (!plan) {
+        const [page] = await output.copyPages(source, [index]);
+        output.addPage(page);
+        continue;
+      }
+      const page = source.getPage(index),
+        rotation = ((page.getRotation().angle % 360) + 360) % 360;
+      if (![0, 90, 180, 270].includes(rotation))
+        throw Error("Unsupported label rotation.");
+      const embedded = await output.embedPage(page, {
+        left: plan.x,
+        bottom: plan.y,
+        right: plan.x + plan.width,
+        top: plan.y + plan.height,
+      });
+      const viewWidth = rotation % 180 ? plan.height : plan.width,
+        scale = plan.targetWidth / viewWidth;
+      const offsets = {
+        0: [0, 0],
+        90: [0, plan.width],
+        180: [plan.width, plan.height],
+        270: [plan.height, 0],
+      };
+      const [x, y] = offsets[rotation];
+      output
+        .addPage([plan.targetWidth, plan.targetHeight])
+        .drawPage(embedded, {
+          x: x * scale,
+          y: y * scale,
+          width: plan.width * scale,
+          height: plan.height * scale,
+          rotate: PDFLib.degrees(-rotation),
+        });
+    }
+    return output.save();
+  }
+  async function autoCropDocument(bytes, doc, PDFLib, check = () => {}) {
+    const plans = new Map();
+    for (let n = 1; n <= doc.numPages; n++) {
+      check();
+      const page = await doc.getPage(n),
+        view = page.getViewport({ scale: 1 });
+      if (
+        Math.min(view.width, view.height) < 550 ||
+        Math.max(view.width, view.height) > 900
+      )
+        continue;
+      const canvas = document.createElement("canvas");
+      try {
+        await renderPage(page, canvas, 900);
+        check();
+        const plan = autoCropPlan(view, contentBounds(canvas));
+        if (plan) plans.set(n - 1, plan);
+      } finally {
+        canvas.width = canvas.height = 0;
+        page.cleanup();
+      }
+    }
+    return {
+      bytes: plans.size
+        ? await normalizedPdfBytes(bytes, plans, PDFLib)
+        : bytes,
+      pages: [...plans.keys()].map((n) => n + 1),
+    };
+  }
   async function renderPage(page, canvas, max = 900) {
     const original = page.getViewport({ scale: 1 });
     const viewport = page.getViewport({
@@ -430,5 +544,8 @@
     contentBounds,
     pdfBounds,
     cropPdfBytes,
+    autoCropPlan,
+    normalizedPdfBytes,
+    autoCropDocument,
   };
 })(globalThis);

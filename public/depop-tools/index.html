@@ -1770,21 +1770,32 @@ async function importPDF(files,op) {
     cancelled(op);
     const file=files[i];
     working('Opening PDF '+(i+1)+' of '+files.length+'…',i,files.length);
-    let source;
+    let source,doc;
     try {
       if (!file.size) throw Error('The file is empty.');
       if (!/\.pdf$/i.test(file.name)) throw Error('Choose a shipping label .pdf file.');
-      const bytes=new Uint8Array(await file.arrayBuffer()), hash=await fingerprint(bytes);
+      let bytes=new Uint8Array(await file.arrayBuffer());const hash=await fingerprint(bytes);
       cancelled(op);
       if (data.pdfSeen.has(hash)) {
         issue(file.name,'This PDF is identical to an imported file. Its pages are marked as duplicates.');
       }
       const task=loadPDF(bytes);
       op.abort=()=>task.destroy().catch(()=>{});
-      let doc;
       try { doc=await task.promise; } finally { op.abort=null; }
       cancelled(op);
-      source={name:file.name,doc,bytes,count:0,key:hash,pdfLib:null};
+      let autoCroppedPages=[];
+      if(globalThis.GPOPLabelCrop?.autoCropDocument){
+        try{
+          working('Checking label margins…',i,files.length);
+          const result=await GPOPLabelCrop.autoCropDocument(bytes,doc,ensure('PDFLib','pdf-lib'),()=>cancelled(op));
+          if(result.pages.length){
+            const replacement=loadPDF(result.bytes);op.abort=()=>replacement.destroy().catch(()=>{});
+            let normalized;try{normalized=await replacement.promise;}finally{op.abort=null;}
+            const original=doc;doc=normalized;bytes=result.bytes;autoCroppedPages=result.pages;await original.destroy().catch(()=>{});
+          }
+        }catch(error){cancelled(op);/* Keep the original file and its review warning if automatic preparation fails. */}
+      }
+      source={name:file.name,doc,bytes,count:0,key:hash,pdfLib:null,autoCroppedPages};
       data.pdf.push(source); data.pdfSeen.add(hash);
       for (let n=1;n<=doc.numPages;n++) {
         cancelled(op);
@@ -1807,11 +1818,12 @@ async function importPDF(files,op) {
         if (info.multiple) problem='Multiple labels on one PDF page. Split them into individual pages before importing.';
         else if (!problem && (!info.name || !info.lines.length)) problem='Recipient information is incomplete. Review the original page.';
         if (problem) issue(file.name+' · p. '+n,problem);
-        data.labels.push({id:++serial,source,n,info,error:problem,cropWarning:cropWarning || ((!info.name || !info.lines.length)?'The recipient could not be read. Review the label crop and original image.':''),items:[],candidates:[],score:0,status:'Unmatched',reason:'Run Match labels to find sales.',edits:new Map(),custom:'',mode:prefs.mode,manual:false,excluded:false,duplicate:false});
+        data.labels.push({id:++serial,source,n,info,error:problem,cropWarning:autoCroppedPages.includes(n)?'':cropWarning || ((!info.name || !info.lines.length)?'The recipient could not be read. Review the label crop and original image.':''),items:[],candidates:[],score:0,status:'Unmatched',reason:'Run Match labels to find sales.',edits:new Map(),custom:'',mode:prefs.mode,manual:false,excluded:false,duplicate:false});
         source.count++;
       }
     } catch (error) {
       if (source && !source.count) { data.pdf=data.pdf.filter(s=>s!==source); data.pdfSeen.delete(source.key); await source.doc.destroy().catch(()=>{}); }
+      if(!source && doc)await doc.destroy().catch(()=>{});
       cancelled(op);
       issue(file.name,'Could not open the PDF. '+error.message);
     }
@@ -1992,6 +2004,7 @@ function render() {
     const item=create('td',r.item.length>150?r.item.slice(0,147)+'…':r.item), file=create('td',r.file);
     if (r.suggestions) item.append(create('small',' · Suggested'));
     if (l.duplicate) file.append(create('small',' · Duplicate','review'));
+    if (l.source.autoCroppedPages?.includes(l.n)) file.append(create('div','Margins auto-cropped · 4 × 6 label','muted'));
     if (l.cropWarning) file.append(create('div','Review crop: '+l.cropWarning,'review'));
     tr.append(file,create('td',r.name),item,create('td',r.sku),create('td',r.score+'%'+(l.workspaceLabelId?' · GPOP order':l.manual?' · Manual':'')));
     const state=create('td'), color={Confirmed:'confirmed','Needs review':'review',Unmatched:'unmatched',Excluded:'muted'}[r.status];
