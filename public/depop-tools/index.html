@@ -313,7 +313,7 @@ dialog{color:#f0f4ff;background:var(--panel);border:1px solid var(--line);border
 <form id="tracking-lookup" class="controls uploads"><label for="tracking-input">Depop tracking number</label><input id="tracking-input" type="search" placeholder="Paste the USPS tracking number" autocomplete="off" spellcheck="false"><button type="submit">Find label</button></form>
 <p id="tracking-result" class="notice" role="status"></p><div id="tracking-choices" class="controls" hidden></div>
 <div class="scroll"><table><thead><tr><th><input type="checkbox" id="select-all" aria-label="Select visible confirmed labels"></th><th><button data-sort="file">Label file</button></th><th><button data-sort="name">Recipient</button></th><th><button data-sort="item">Item</button></th><th><button data-sort="sku">SKU</button></th><th><button data-sort="score">Confidence</button></th><th><button data-sort="status">Status</button></th><th>Actions</th></tr></thead><tbody id="results"></tbody></table></div></section>
-<section class="export"><h2>Export</h2><div class="controls uploads"><button class="primary" id="send-fulfillment" data-export="fulfillment" hidden>Use confirmed labels in fulfillment</button><button data-export="combined">Download combined PDF</button><button data-export="zip">Download ZIP</button><button data-export="selected">Download selected PDF</button><button data-export="csv">Download CSV report</button><button data-export="print">Print confirmed labels</button></div><div class="row uploads"><label><input id="sort-shipping-frequency" type="checkbox"> Print most common items first</label></div><div class="row"><p id="selection"></p><button id="review-unresolved" type="button" hidden>Review unresolved</button></div><p>Use your original label paper size and print at Actual size or 100%.</p></section>
+<section class="export"><h2>Export</h2><div class="controls uploads"><button class="primary" id="send-fulfillment" data-export="fulfillment" hidden>Use confirmed labels in fulfillment</button><button data-export="combined">Download combined PDF</button><button data-export="zip">Download ZIP</button><button data-export="selected">Download selected PDF</button><button data-export="csv">Download CSV report</button><button data-export="print">Print confirmed labels</button></div><div class="row uploads"><label><input id="sort-shipping-frequency" type="checkbox"> Print most common items first</label></div><div class="row"><p id="selection"></p><button id="review-unresolved" type="button" hidden>Review unresolved</button><button id="retry-workspace-completion" type="button" hidden>Retry order completion</button></div><p>Use your original label paper size and print at Actual size or 100%.</p></section>
 </div>
 <section class="printer-panel" id="box-tool" role="tabpanel" aria-labelledby="box-tab" tabindex="0" hidden>
 <iframe id="box-printer" title="Box Label Printer" sandbox="allow-scripts allow-modals"></iframe>
@@ -1240,7 +1240,7 @@ try {
   }
 } catch {}
 const catalogDisplayName = code => editedCatalogNames.get(code) || defaultCatalog.names[code];
-const catalogName = sale => catalogDisplayName(sale.catalogCode) || shorten(sale);
+const catalogName = sale => sale.workspaceItem ? [catalogDisplayName(sale.catalogCode) || sale.workspaceName,sale.workspaceVariant].filter(Boolean).join(" · ") : catalogDisplayName(sale.catalogCode) || shorten(sale);
 const withCatalogCode = (sale,value) => sale.catalogCode?sale.catalogCode+' - '+value:value;
 const zip5 = value => clean(value).match(/^(\d{5})(?:[- ]?\d{4})?$/)?.[1] || '';
 const words = value => norm(value).split(' ').filter(Boolean);
@@ -1392,15 +1392,19 @@ function itemSizeText(name,sale) {
   const size=sizeOf(sale);
   return size && !norm(name).endsWith('SIZE '+norm(size))?name+' - '+size:name;
 }
-function itemText(label,s) {
+function baseItemText(label,s) {
   const mode=label.mode || prefs.mode;
   const edited=label.edits.get(s.id)?.trim();
   if (edited) return edited;
-  const name=catalogDisplayName(s.catalogCode) || shorten(s,mode==='short'?100:Infinity);
+  const name=s.workspaceItem ? catalogName(s) : catalogDisplayName(s.catalogCode) || shorten(s,mode==='short'?100:Infinity);
   if (mode==='full') return s.desc || name;
   if (mode==='size') return itemSizeText(name,s);
   if (mode==='sku' && s.sku && s.sku.toUpperCase()!==s.catalogCode && !name.startsWith('SKU ')) return name+' - SKU '+s.sku;
   return name;
+}
+function itemText(label,s) {
+  const text=baseItemText(label,s);
+  return s.workspaceItem && s.quantity>1 ? text+' × '+s.quantity : text;
 }
 function labelText(label,items) {
   if ((label.mode || prefs.mode)==='custom') return label.custom.trim();
@@ -1951,7 +1955,7 @@ function render() {
     const item=create('td',r.item.length>150?r.item.slice(0,147)+'…':r.item), file=create('td',r.file);
     if (r.suggestions) item.append(create('small',' · Suggested'));
     if (l.duplicate) file.append(create('small',' · Duplicate','review'));
-    tr.append(file,create('td',r.name),item,create('td',r.sku),create('td',r.score+'%'+(l.manual?' · Manual':'')));
+    tr.append(file,create('td',r.name),item,create('td',r.sku),create('td',r.score+'%'+(l.workspaceLabelId?' · GPOP order':l.manual?' · Manual':'')));
     const state=create('td'), color={Confirmed:'confirmed','Needs review':'review',Unmatched:'unmatched',Excluded:'muted'}[r.status];
     state.append(create('span',r.status,'tag '+color));
     if (r.status==='Confirmed') {
@@ -1981,7 +1985,7 @@ function saleChoices() {
   if (!l) return;
   const query=norm($('sale-search').value), owned=assignedIDs(data.labels.filter(other=>other!==l));
   const candidates=new Map(l.candidates.flatMap(g=>g.items.map(s=>[s.id,g.score])));
-  const ordered=[...data.sales].sort((a,b)=>Number(draft.has(b.id))-Number(draft.has(a.id)) || (candidates.get(b.id)||0)-(candidates.get(a.id)||0));
+  const ordered=selectableItems().sort((a,b)=>Number(draft.has(b.id))-Number(draft.has(a.id)) || (candidates.get(b.id)||0)-(candidates.get(a.id)||0));
   const filtered=ordered.filter(s=>!query || norm([s.name,s.buyer,s.sku,s.catalogCode,catalogName(s),s.desc,s.brand,s.line1,s.line2,s.city,s.state,s.zip,s.date].join(' ')).includes(query));
   const choices=filtered.slice(0,160).map(s=>{
     const row=create('label','','sale-choice'), check=create('input'), description=create('span',withCatalogCode(s,itemSizeText(catalogName(s),s)));
@@ -2039,8 +2043,11 @@ function updateDraft(previewDelay=140) {
 function assignmentChanged(label) {
   return draft.size!==label.items.length || label.items.some(s=>!draft.has(s.id));
 }
+function selectableItems() {
+  return [...data.sales,...(active?.workspaceItems || [])];
+}
 function previewItems() {
-  return data.sales.filter(s=>draft.has(s.id));
+  return selectableItems().filter(s=>draft.has(s.id));
 }
 function renderEditor() {
   const l=active;
@@ -2201,7 +2208,8 @@ for (const input of document.querySelectorAll('[data-setting]')) {
 }
 function packingText(l,items,settings) {
   const mode=l.mode || settings.mode;
-  const count=settings.quantity && items.length ? items.length+' item(s)' : '';
+  const quantity=items.reduce((sum,item)=>sum+(item.workspaceItem?item.quantity:1),0);
+  const count=settings.quantity && quantity ? quantity+' item(s)' : '';
   if (mode==='custom') {
     const content=l.custom.trim();
     if (!content) return [];
@@ -2654,9 +2662,10 @@ async function exportLabels(kind,single=null) {
     return;
   }
   let labels=single?(canExport(single)?[single]:[]):data.labels.filter(l=>canExport(l) && (!['selected','fulfillment'].includes(kind) || (kind==='fulfillment' && !data.selected.size) || data.selected.has(l.id)));
+  if(kind==='fulfillment') labels=labels.filter(l=>!l.workspaceLabelId);
   if (!single && $('sort-shipping-frequency').checked) labels=sortLabelsByFrequency(labels);
   if (!labels.length) {
-    const message=kind==='selected'?'Select at least one confirmed label in the results table.':'Confirm a label with packing text before exporting.';
+    const message=kind==='fulfillment' && data.labels.some(l=>l.workspaceLabelId)?'Imported GPOP labels already belong to fulfillment orders. Download or print them here instead of submitting them again.':kind==='selected'?'Select at least one confirmed label in the results table.':'Confirm a label with packing text before exporting.';
     (single?$('preview-message'):$('activity')).textContent=message;
     return;
   }
@@ -2722,6 +2731,7 @@ async function exportLabels(kind,single=null) {
       }
       $('activity').textContent=viewer?'Print-ready PDF opened.':labels.length+' label(s) ready to download.';
       if (single) $('preview-message').textContent='Label ready to download.';
+      if (!viewer) await completeWorkspaceDownload(labels);
     } catch (error) {
       if (viewer && !viewer.closed) viewer.close();
       if (single) $('preview-message').textContent=op.cancelled?'Export cancelled.':'Export failed. '+error.message;
@@ -2916,7 +2926,10 @@ async function importSubmittedLabels(message) {
       const file = new File([entry.buffer], entry.name, {type:entry.type});
       if (!['application/pdf','image/png','image/jpeg'].includes(file.type) || !file.size || file.size > 10*1024*1024)
         throw Error('Each submitted label must be a PDF, PNG, or JPG up to 10 MB.');
-      return {id:entry.id, file};
+      if (!Array.isArray(entry.items) || !entry.items.length || entry.items.length>100 || entry.items.some(item=>
+        !item || typeof item.name!=='string' || !item.name.trim() || typeof item.variant!=='string' || typeof item.code!=='string' || typeof item.sku!=='string' || !Number.isSafeInteger(item.quantity) || item.quantity<1 || item.quantity>100000))
+        throw Error('The submitted label is missing its fulfillment items. Refresh GPOP before importing.');
+      return {id:entry.id, file, items:entry.items};
     });
   } catch(error) {
     reply({error:error.message});
@@ -2952,6 +2965,15 @@ async function importSubmittedLabels(message) {
         cancelled(op);
         const previous = data.labels.length;
         await importPDF([file],op);
+        for (const label of data.labels.slice(previous)) {
+          const fields=Object.fromEntries(Object.keys(F).map(key=>[key,'']));
+          const items=entry.items.map(item=>({...fields,id:++serial,workspaceItem:true,workspaceName:item.name,workspaceVariant:item.variant,
+            catalogCode:item.code,sku:item.sku,quantity:item.quantity,count:String(item.quantity),desc:[item.name,item.variant].filter(Boolean).join(' · '),
+            name:label.info.name || '',geo:label.info.geo,tracking:'',refunded:false,bundleItem:false}));
+          label.workspaceLabelId=entry.id;label.workspacePageCount=data.labels.length-previous;label.workspaceItems=items;
+          label.items=items;label.manual=true;label.status='Confirmed';label.score=100;label.candidates=[];
+          label.mode='short';label.reason='Items assigned from the original GPOP fulfillment order. No sales CSV match needed.';
+        }
         if (data.labels.length > previous) imported.add(entry.id);
       }
     } catch(error) {
@@ -2964,7 +2986,7 @@ async function importSubmittedLabels(message) {
   const issues = data.issues.slice(issueStart);
   if (failure) issues.push(failure);
   const added = data.labels.length-before;
-  $('activity').textContent = added+' label page(s) imported from submitted orders. Review the labels and match them to your sales CSV.';
+  $('activity').textContent = added+' label page(s) imported with their GPOP fulfillment items already assigned. Ready to print unless a duplicate or page warning needs review.';
   reply({added,issues});
 }
 window.addEventListener('message',event=>{
@@ -3005,4 +3027,39 @@ window.addEventListener('message',event=>{
   }
 });
 </script>
+<script>
+let workspaceCompletionPending=null, lastWorkspaceExport=[];
+async function completeWorkspaceDownload(labels) {
+  if (parent===window || new URLSearchParams(location.search).get('fulfillment')!=='0') return;
+  const byId=new Map();
+  for(const label of labels) if(label.workspaceLabelId){
+    if(!byId.has(label.workspaceLabelId))byId.set(label.workspaceLabelId,{id:label.workspaceLabelId,pages:0,totalPages:label.workspacePageCount});
+    byId.get(label.workspaceLabelId).pages++;
+  }
+  if(!byId.size)return;
+  lastWorkspaceExport=labels;
+  try{
+    const result=await new Promise((resolve,reject)=>{
+      const id=crypto.randomUUID();
+      const timer=setTimeout(()=>{workspaceCompletionPending=null;reject(Error('Order completion timed out.'));},30000);
+      workspaceCompletionPending={id,resolve,reject,timer};
+      parent.postMessage({type:'gpop:labels-exported',id,labels:[...byId.values()]},'*');
+    });
+    $('retry-workspace-completion').hidden=true;
+    $('activity').textContent='PDF download started. '+result.completed+' GPOP order(s) completed.'+(result.already_completed?' '+result.already_completed+' already completed.':'')+(result.skipped?' '+result.skipped+' incomplete, closed, or deleted order(s) left unchanged. Export all pages and labels of each open order to complete it.':'');
+    $('preview-message').textContent=$('activity').textContent;
+  }catch(error){
+    $('retry-workspace-completion').hidden=false;
+    $('activity').textContent='PDF downloaded, but GPOP order completion needs attention: '+error.message+' Use Retry order completion; do not submit the orders again.';
+    $('preview-message').textContent=$('activity').textContent;
+  }
+}
+window.addEventListener('message',event=>{
+  if(event.source!==parent || event.data?.type!=='gpop:orders-completed' || !workspaceCompletionPending || event.data.id!==workspaceCompletionPending.id)return;
+  const pending=workspaceCompletionPending;workspaceCompletionPending=null;clearTimeout(pending.timer);
+  if(event.data.error)pending.reject(Error(event.data.error));else pending.resolve(event.data);
+});
+$('retry-workspace-completion').onclick=()=>{if(!workspaceCompletionPending)void completeWorkspaceDownload(lastWorkspaceExport);};
+</script>
+
 </body></html>

@@ -1,0 +1,289 @@
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+import { beforeAll, afterAll, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+let pg: PGlite;
+const admin = "10000000-0000-0000-0000-000000000001",
+  seller = "10000000-0000-0000-0000-000000000002",
+  other = "10000000-0000-0000-0000-000000000003";
+const sql = (name: string) =>
+  readFileSync(
+    new URL(`../supabase/migrations/${name}.sql`, import.meta.url),
+    "utf8",
+  ).replace(
+    "create extension if not exists pgcrypto with schema extensions;",
+    "",
+  );
+async function identity(id: string) {
+  await pg.query("select set_config('request.jwt.claim.sub',$1,false)", [id]);
+}
+async function rpc(action: string, payload: Record<string, unknown> = {}) {
+  return (
+    await pg.query<any>(
+      "select public.workspace_command($1,$2::jsonb) result",
+      [action, JSON.stringify(payload)],
+    )
+  ).rows[0].result;
+}
+async function row(query: string, params: any[] = []) {
+  return (await pg.query<any>(query, params)).rows[0];
+}
+async function fixture() {
+  const product = (
+    await row(
+      "insert into public.products(name) values('Test item') returning id",
+    )
+  ).id;
+  const variant = (
+    await row(
+      "insert into public.product_variants(product_id,sku,wholesale_cents,resale_cents,stock,committed) values($1,$2,499,999,20,5) returning id",
+      [product, randomUUID()],
+    )
+  ).id;
+  await pg.query(
+    "insert into public.credit_balances(seller_id,variant_id,issued,available) values($1,$2,5,5)",
+    [seller, variant],
+  );
+  await identity(seller);
+  const path = `${seller}/${randomUUID()}.pdf`;
+  await pg.query(
+    "insert into storage.objects(bucket_id,name) values('shipping-labels',$1)",
+    [path],
+  );
+  return {
+    variant,
+    product,
+    payload: {
+      variant_id: variant,
+      uncredited: true,
+      quantity: 2,
+      labels: [{ path, name: "Label.pdf" }],
+      marketplace: "Depop",
+      idempotency_key: randomUUID(),
+    },
+  };
+}
+async function unchanged(variant: string) {
+  expect(
+    await row(
+      "select issued,available,reserved,consumed from public.credit_balances where seller_id=$1 and variant_id=$2",
+      [seller, variant],
+    ),
+  ).toEqual({ issued: 5, available: 5, reserved: 0, consumed: 0 });
+  expect(
+    (
+      await row(
+        "select count(*)::int n from public.credit_ledger where variant_id=$1",
+        [variant],
+      )
+    ).n,
+  ).toBe(0);
+}
+beforeAll(async () => {
+  pg = new PGlite();
+  await pg.exec(`create role anon;create role authenticated;create schema auth;create schema storage;create schema extensions;
+ create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+ create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text,metadata jsonb);
+ create function storage.foldername(text) returns text[] language sql immutable as $$select string_to_array($1,'/')$$;
+ grant usage on schema public,auth,storage to authenticated,anon;grant select,insert on storage.objects to authenticated;`);
+  for (const migration of [
+    "202611020001_workspace",
+    "202611020002_internal_notes",
+    "202611030001_payment_terms",
+    "202611030002_order_management",
+    "202611030003_account_controls",
+    "202611030004_auto_approval",
+  ])
+    await pg.exec(sql(migration));
+  for (const [id, email] of [
+    [admin, "admin@example.test"],
+    [seller, "seller@example.test"],
+    [other, "other@example.test"],
+  ]) {
+    await pg.query(
+      "insert into public.invitations(email,expires_at) values($1,now()+interval '1 day')",
+      [email],
+    );
+    await pg.query(
+      "insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())",
+      [id, email],
+    );
+  }
+  await pg.query("update public.profiles set role='admin' where id=$1", [
+    admin,
+  ]);
+  // Migrate a genuine existing credited order.
+  const f = await fixture();
+  const old = await rpc("submit_fulfillment", {
+    ...f.payload,
+    uncredited: false,
+  });
+  await pg.exec(sql("202612080002_uncredited_fulfillment"));
+  await pg.exec(sql("202612080003_export_completion"));
+  expect(
+    await row(
+      "select product_id,uncredited from public.fulfillment_items where request_id=$1",
+      [old.id],
+    ),
+  ).toEqual({ product_id: f.product, uncredited: false });
+}, 30000);
+afterAll(async () => await pg.close());
+
+async function complete(ids: string[]) {
+  return (
+    await pg.query<any>(
+      "select public.complete_exported_fulfillment($1::uuid[]) result",
+      [ids],
+    )
+  ).rows[0].result;
+}
+async function orderLabel(id: string) {
+  return (
+    await row("select id from public.shipping_labels where request_id=$1", [id])
+  ).id;
+}
+it("completes pending credited orders and applies accounting only once", async () => {
+  const f = await fixture();
+  const order = await rpc("submit_fulfillment", {
+    ...f.payload,
+    uncredited: false,
+  });
+  const label = await orderLabel(order.id);
+  await identity(admin);
+  expect(await complete([label])).toEqual({
+    completed: 1,
+    already_completed: 0,
+    skipped: 0,
+  });
+  expect(await complete([label, label])).toEqual({
+    completed: 0,
+    already_completed: 1,
+    skipped: 0,
+  });
+  expect(
+    (
+      await row("select status from public.fulfillment_requests where id=$1", [
+        order.id,
+      ])
+    ).status,
+  ).toBe("completed");
+  expect(
+    await row(
+      "select stock,committed,shipped from public.product_variants where id=$1",
+      [f.variant],
+    ),
+  ).toEqual({ stock: 18, committed: 3, shipped: 2 });
+  expect(
+    await row(
+      "select available,reserved,consumed from public.credit_balances where variant_id=$1",
+      [f.variant],
+    ),
+  ).toEqual({ available: 3, reserved: 0, consumed: 2 });
+});
+it("completes uncredited orders without touching credit balances or debt", async () => {
+  const f = await fixture();
+  const order = await rpc("submit_fulfillment", f.payload);
+  const label = await orderLabel(order.id);
+  await identity(admin);
+  await complete([label]);
+  await unchanged(f.variant);
+  expect(
+    await row(
+      "select stock,committed,shipped from public.product_variants where id=$1",
+      [f.variant],
+    ),
+  ).toEqual({ stock: 18, committed: 5, shipped: 2 });
+  expect(
+    (await row("select count(*)::int n from public.credit_requests")).n,
+  ).toBe(0);
+});
+it("leaves partial orders open until every attached label is downloaded", async () => {
+  const f = await fixture();
+  const order = await rpc("submit_fulfillment", f.payload);
+  const label = await orderLabel(order.id);
+  const second = (
+    await row(
+      "insert into public.shipping_labels(request_id,path,name) values($1,$2,'second.pdf') returning id",
+      [order.id, randomUUID()],
+    )
+  ).id;
+  await identity(admin);
+  expect((await complete([label])).skipped).toBe(1);
+  expect(
+    (
+      await row("select status from public.fulfillment_requests where id=$1", [
+        order.id,
+      ])
+    ).status,
+  ).toBe("pending_review");
+  expect((await complete([label, second])).completed).toBe(1);
+  await unchanged(f.variant);
+});
+it("preserves previously consumed credits and shipped stock", async () => {
+  for (const phase of ["accepted", "packaging", "shipped"]) {
+    const f = await fixture();
+    const order = await rpc("submit_fulfillment", {
+      ...f.payload,
+      uncredited: false,
+    });
+    const label = await orderLabel(order.id);
+    await identity(admin);
+    await rpc("fulfillment_status", { id: order.id, status: "accepted" });
+    if (phase === "packaging")
+      await rpc("fulfillment_status", { id: order.id, status: "packaging" });
+    if (phase === "shipped")
+      await rpc("fulfillment_status", {
+        id: order.id,
+        status: "shipped",
+        tracking: "TRACK",
+      });
+    await complete([label]);
+    expect(
+      await row(
+        "select stock,committed,shipped from public.product_variants where id=$1",
+        [f.variant],
+      ),
+    ).toEqual({ stock: 18, committed: 3, shipped: 2 });
+    expect(
+      (
+        await row(
+          "select consumed from public.credit_balances where variant_id=$1",
+          [f.variant],
+        )
+      ).consumed,
+    ).toBe(2);
+  }
+});
+it("skips canceled and deleted orders and rejects seller attempts", async () => {
+  const f = await fixture();
+  const order = await rpc("submit_fulfillment", f.payload);
+  const label = await orderLabel(order.id);
+  await expect(complete([label])).rejects.toThrow("Administrator");
+  await rpc("cancel_fulfillment", { id: order.id });
+  await identity(admin);
+  expect((await complete([label])).skipped).toBe(1);
+  await unchanged(f.variant);
+  const next = await fixture();
+  const nextOrder = await rpc("submit_fulfillment", next.payload);
+  const nextLabel = await orderLabel(nextOrder.id);
+  await identity(admin);
+  await rpc("delete_order", { id: nextOrder.id });
+  expect((await complete([nextLabel])).skipped).toBe(1);
+});
+it("rejects unknown label IDs atomically", async () => {
+  const f = await fixture();
+  const order = await rpc("submit_fulfillment", f.payload);
+  const label = await orderLabel(order.id);
+  await identity(admin);
+  await expect(complete([label, randomUUID()])).rejects.toThrow("not found");
+  expect(
+    (
+      await row("select status from public.fulfillment_requests where id=$1", [
+        order.id,
+      ])
+    ).status,
+  ).toBe("pending_review");
+  await unchanged(f.variant);
+});

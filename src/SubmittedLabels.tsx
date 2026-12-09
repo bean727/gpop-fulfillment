@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { db } from "./api";
+import { submittedOrderItems } from "./submittedOrderItems";
+import type { SubmittedOrderItem } from "./submittedOrderItems";
 import type { Row } from "./domain";
 
 export type LabelImportResult = { added: number; issues: string[] };
@@ -8,6 +10,7 @@ export type SubmittedLabelFile = {
   name: string;
   type: string;
   buffer: ArrayBuffer;
+  items: SubmittedOrderItem[];
 };
 
 export function submittedLabels(
@@ -70,12 +73,20 @@ export default function SubmittedLabels({
   labels,
   orders,
   profiles,
+  items,
+  products,
+  variants,
+  catalogCodes,
   ready,
   onImport,
 }: {
   labels: Row[];
   orders: Row[];
   profiles: Row[];
+  items: Row[];
+  products: Row[];
+  variants: Row[];
+  catalogCodes: Row[];
   ready: boolean;
   onImport: (files: SubmittedLabelFile[]) => Promise<LabelImportResult>;
 }) {
@@ -106,7 +117,17 @@ export default function SubmittedLabels({
     setMessage("");
     try {
       const files: SubmittedLabelFile[] = [];
-      for (const label of chosen) {
+      const prepared = chosen.map((label) => ({
+        label,
+        orderItems: submittedOrderItems(
+          label.request_id,
+          items,
+          products,
+          variants,
+          catalogCodes,
+        ),
+      }));
+      for (const { label, orderItems } of prepared) {
         const { data, error } = await db.storage
           .from("shipping-labels")
           .download(label.path);
@@ -119,7 +140,13 @@ export default function SubmittedLabels({
             /[/\\]/g,
             "_",
           );
-        files.push({ id: label.id, name, type: format.type, buffer });
+        files.push({
+          id: label.id,
+          name,
+          type: format.type,
+          buffer,
+          items: orderItems,
+        });
       }
       const result = await onImport(files);
       setMessage(
@@ -141,7 +168,10 @@ export default function SubmittedLabels({
       <div className="panel-heading">
         <div>
           <h3>Labels from submitted orders</h3>
-          <p>Bring existing shipping labels into the matcher.</p>
+          <p>
+            Import shipping labels with their fulfillment items already
+            assigned.
+          </p>
         </div>
         <button
           type="button"

@@ -11,7 +11,19 @@ const code = html.slice(
   html.indexOf("window.addEventListener('message',event=>{", start),
 );
 const buffer = () => new TextEncoder().encode("%PDF-1.7\nexample").buffer;
-function importer() {
+const orderItems = [
+  {
+    id: "item",
+    productId: "product",
+    name: "Silver Digital Watch",
+    variant: "Large",
+    code: "W2",
+    sku: "WATCH",
+    quantity: 2,
+    uncredited: true,
+  },
+];
+function importer(pdfPages = 1) {
   const replies: any[] = [],
     importedFiles: File[] = [],
     pages: number[][] = [];
@@ -19,6 +31,14 @@ function importer() {
   const context: any = {
     ArrayBuffer,
     File,
+    F: {
+      desc: "Description",
+      sku: "SKU",
+      buyer: "Buyer",
+      size: "Size",
+      brand: "Brand",
+    },
+    serial: 0,
     operation: null,
     data,
     parent: { postMessage: (message: any) => replies.push(message) },
@@ -36,7 +56,13 @@ function importer() {
     trackDuplicates: () => {},
     importPDF: async (files: File[]) => {
       importedFiles.push(...files);
-      data.labels.push({ items: [], candidates: [] });
+      for (let n = 1; n <= pdfPages; n++)
+        data.labels.push({
+          id: n,
+          info: { name: "Recipient", geo: {} },
+          items: [],
+          candidates: [],
+        });
     },
     ensure: () => ({
       PDFDocument: {
@@ -64,6 +90,7 @@ it("imports a submitted PDF and skips the same ID on retry", async () => {
         name: "RL-123-label.pdf",
         type: "application/pdf",
         buffer: buffer(),
+        items: orderItems,
       },
     ],
   };
@@ -84,6 +111,7 @@ it("allows importing again after clearing matcher session data", async () => {
         name: "label.pdf",
         type: "application/pdf",
         buffer: buffer(),
+        items: orderItems,
       },
     ],
   };
@@ -103,6 +131,7 @@ it("converts photo labels to PDF pages before using the existing importer", asyn
         name: "label.png",
         type: "image/png",
         buffer: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]).buffer,
+        items: orderItems,
       },
     ],
   });
@@ -118,4 +147,101 @@ it("rejects invalid batches and reports busy state without changing imports", as
   expect(replies[0].error).toContain("1–10");
   expect(replies[1].error).toContain("busy");
   expect(importedFiles).toHaveLength(0);
+});
+
+it("assigns the exact fulfillment item and quantity to every PDF page without importing sales", async () => {
+  const { context, replies } = importer(2);
+  await context.importSubmittedLabels({
+    id: "batch",
+    files: [
+      {
+        id: "one",
+        name: "label.pdf",
+        type: "application/pdf",
+        buffer: buffer(),
+        items: orderItems,
+      },
+    ],
+  });
+  expect(replies[0].added).toBe(2);
+  for (const label of context.data.labels) {
+    expect(label.status).toBe("Confirmed");
+    expect(label.manual).toBe(true);
+    expect(label.score).toBe(100);
+    expect(label.workspacePageCount).toBe(2);
+    expect(label.workspaceLabelId).toBe("one");
+    expect(label.items[0]).toMatchObject({
+      workspaceName: "Silver Digital Watch",
+      workspaceVariant: "Large",
+      catalogCode: "W2",
+      quantity: 2,
+      sku: "WATCH",
+    });
+  }
+  const label = context.data.labels[0];
+  runInNewContext(
+    html.slice(
+      html.indexOf("function applyMatches()"),
+      html.indexOf("const status = l =>"),
+    ),
+    Object.assign(context, {
+      packageGroups: () => [],
+      assignedIDs: () => new Set(),
+      trackingKey: () => "",
+    }),
+  );
+  context.data.sales = [];
+  context.data.selected = new Set();
+  context.applyMatches();
+  expect(label.status).toBe("Confirmed");
+  expect(label.items[0].catalogCode).toBe("W2");
+});
+it("does not import a label without authoritative order items", async () => {
+  const { context, replies, importedFiles } = importer();
+  await context.importSubmittedLabels({
+    id: "missing",
+    files: [
+      {
+        id: "one",
+        name: "label.pdf",
+        type: "application/pdf",
+        buffer: buffer(),
+      },
+    ],
+  });
+  expect(replies[0].error).toContain("fulfillment items");
+  expect(importedFiles).toHaveLength(0);
+});
+it("keeps the linked items available when reviewing or printing quantities", () => {
+  const item = {
+    workspaceItem: true,
+    workspaceName: "Watch",
+    workspaceVariant: "Large",
+    quantity: 3,
+    catalogCode: "W2",
+  };
+  const context: any = {
+    data: { sales: [] },
+    active: { workspaceItems: [{ ...item, id: 1 }] },
+    draft: new Set([1]),
+    baseItemText: () => "Watch · Large",
+  };
+  runInNewContext(
+    html.slice(
+      html.indexOf("function selectableItems()"),
+      html.indexOf("function previewItems()") +
+        html.slice(html.indexOf("function previewItems()")).indexOf("\n}") +
+        2,
+    ),
+    context,
+  );
+  expect(context.previewItems()[0].workspaceVariant).toBe("Large");
+  runInNewContext(
+    html.slice(
+      html.indexOf("function itemText(label,s)"),
+      html.indexOf("function labelText(label,items)"),
+    ),
+    context,
+  );
+  expect(context.itemText({}, item)).toBe("Watch · Large × 3");
 });

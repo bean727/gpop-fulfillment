@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { db } from "./api";
 import { matchedLabelFiles } from "./labelBridge";
 import { useTheme } from "./Theme";
 import SubmittedLabels from "./SubmittedLabels";
@@ -14,8 +15,11 @@ export default function DepopTools({
   orders,
   profiles,
   products,
+  items,
+  variants,
   catalogCodes,
   onCatalogRename,
+  onOrdersCompleted,
 }: {
   seller: boolean;
   onLabels: (files: File[]) => void;
@@ -23,12 +27,19 @@ export default function DepopTools({
   orders: Row[];
   profiles: Row[];
   products: Row[];
+  items: Row[];
+  variants: Row[];
   catalogCodes: Row[];
+  onOrdersCompleted: () => Promise<void>;
   onCatalogRename: (
     changes: CatalogNameChange[],
   ) => Promise<Record<string, string>>;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const completionCallback = useRef(onOrdersCompleted);
+  completionCallback.current = onOrdersCompleted;
+  const completing = useRef(new Set<string>());
+  const importedLabels = useRef(new Set<string>());
   const names = useMemo(
     () => catalogNames(products, catalogCodes),
     [products, catalogCodes],
@@ -85,6 +96,7 @@ export default function DepopTools({
       }, 600000);
       pendingImport.current = { id, resolve, reject, timer };
       try {
+        for (const file of files) importedLabels.current.add(file.id);
         frame.current.contentWindow.postMessage(
           { type: "gpop:import-submitted", id, files },
           "*",
@@ -126,6 +138,81 @@ export default function DepopTools({
         setReady(true);
         sendTheme();
         sendCatalog();
+      }
+      if (
+        message?.type === "gpop:labels-exported" &&
+        typeof message.id === "string" &&
+        !completing.current.has(message.id)
+      ) {
+        completing.current.add(message.id);
+        void (async () => {
+          try {
+            if (seller || !db)
+              throw new Error(
+                "Administrator access is required to complete orders.",
+              );
+            if (
+              !Array.isArray(message.labels) ||
+              !message.labels.length ||
+              message.labels.length > 1000 ||
+              message.labels.some(
+                (label: any) =>
+                  typeof label.id !== "string" ||
+                  !importedLabels.current.has(label.id) ||
+                  !Number.isSafeInteger(label.pages) ||
+                  !Number.isSafeInteger(label.totalPages) ||
+                  label.pages < 1 ||
+                  label.pages > label.totalPages,
+              )
+            )
+              throw new Error(
+                "The exported GPOP labels could not be verified.",
+              );
+            const ids = [
+              ...new Set<string>(
+                message.labels
+                  .filter((label: any) => label.pages === label.totalPages)
+                  .map((label: any) => label.id),
+              ),
+            ];
+            const incomplete = message.labels.filter(
+              (label: any) => label.pages < label.totalPages,
+            ).length;
+            let result = { completed: 0, already_completed: 0, skipped: 0 };
+            if (ids.length) {
+              const { data, error } = await db.rpc(
+                "complete_exported_fulfillment",
+                { label_ids: ids },
+              );
+              if (error) throw error;
+              result = data;
+              await completionCallback.current();
+            }
+            frame.current?.contentWindow?.postMessage(
+              {
+                type: "gpop:orders-completed",
+                id: message.id,
+                ...result,
+                skipped: result.skipped + incomplete,
+              },
+              "*",
+            );
+          } catch (failure) {
+            frame.current?.contentWindow?.postMessage(
+              {
+                type: "gpop:orders-completed",
+                id: message.id,
+                error:
+                  failure instanceof Error
+                    ? failure.message
+                    : "Could not complete GPOP orders.",
+              },
+              "*",
+            );
+          } finally {
+            completing.current.delete(message.id);
+          }
+        })();
       }
       if (
         message?.type === "gpop:catalog-edit" &&
@@ -219,6 +306,8 @@ export default function DepopTools({
         {seller
           ? " send confirmed labels into fulfillment or download them."
           : " download or print your labels."}{" "}
+        {!seller &&
+          "Downloading GPOP labels completes an order once all its label pages are included. "}
         The Box Label Printer is included in the second tab. Imported files are
         processed in this browser. Keep this tab open while preparing labels.
       </p>
@@ -231,6 +320,10 @@ export default function DepopTools({
         labels={labels}
         orders={orders}
         profiles={profiles}
+        items={items}
+        products={products}
+        variants={variants}
+        catalogCodes={catalogCodes}
         ready={ready}
         onImport={importSubmitted}
       />

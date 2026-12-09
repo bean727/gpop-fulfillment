@@ -2911,7 +2911,7 @@ export default function App() {
           )}
           {toolsOpened && (
             <div hidden={page !== "Depop Tools"}>
-              <DepopTools products={rows("products")} catalogCodes={rows("product_catalog_codes")} onCatalogRename={async (changes) => {
+              <DepopTools onOrdersCompleted={reload} items={rows("fulfillment_items")} variants={rows("product_variants")} products={rows("products")} catalogCodes={rows("product_catalog_codes")} onCatalogRename={async (changes) => {
                 const { data: saved, error } = await db!.rpc("rename_catalog_products", { changes });
                 if (error) throw error;
                 setData((current) => ({ ...current, products: (current.products || []).map((product) => {

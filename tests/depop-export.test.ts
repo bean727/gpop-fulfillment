@@ -17,10 +17,20 @@ function exportContext(
   const status = { textContent: "" };
   const sent: unknown[] = [];
   const built: string[][] = [];
+  const sequence: string[] = [];
+  const completed: string[][] = [];
   const context = {
     operation: null,
     data: { labels, selected: new Set(selected), sales: [] },
     prefs: {},
+    window: { confirm: () => true },
+    download: () => {
+      sequence.push("download");
+    },
+    completeWorkspaceDownload: async (items: any[]) => {
+      sequence.push("complete");
+      completed.push(items.map((item) => item.id));
+    },
     $: () => status,
     canExport: (label: { confirmed: boolean }) => label.confirmed,
     unresolvedLabel: () => false,
@@ -43,6 +53,8 @@ function exportContext(
     sent,
     built,
     status,
+    sequence,
+    completed,
   };
 }
 it("hands each confirmed package to fulfillment as its own PDF and skips unresolved labels", async () => {
@@ -86,4 +98,27 @@ it("keeps oversized batches in the matcher for the seller to narrow down", async
   expect(sent).toHaveLength(0);
   expect(built).toHaveLength(0);
   expect(status.textContent).toContain("up to 10");
+});
+
+it("completes only the labels actually included in a successful PDF download", async () => {
+  const { context, sequence, completed } = exportContext([
+    { id: "ready", confirmed: true },
+    { id: "review", confirmed: false },
+  ]);
+  await context.exportLabels("combined");
+  expect(sequence).toEqual(["download", "complete"]);
+  expect(completed).toEqual([["ready"]]);
+});
+it("does not complete orders when PDF generation fails", async () => {
+  const { context, sequence, completed } = exportContext([
+    { id: "ready", confirmed: true },
+  ]);
+  context.buildPDF = async () => {
+    throw Error("Cannot build PDF");
+  };
+  await expect(context.exportLabels("combined")).rejects.toThrow(
+    "Cannot build PDF",
+  );
+  expect(sequence).toEqual([]);
+  expect(completed).toEqual([]);
 });
