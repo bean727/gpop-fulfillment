@@ -1,0 +1,134 @@
+.gpop-label-crop {
+  width: min(700px, calc(100vw - 24px));
+  max-height: 94vh;
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid #aeb7c6;
+  border-radius: 16px;
+  background: #fff;
+  color: #18243a;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  box-shadow: 0 20px 70px #0006;
+}
+.gpop-label-crop::backdrop {
+  background: #050913b8;
+}
+.gpop-label-crop h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.gpop-label-crop p {
+  color: inherit;
+  margin: 12px 0;
+}
+.lc-head,
+.lc-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.lc-head button {
+  font-size: 26px;
+}
+.gpop-label-crop button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid #aeb7c6;
+  background: transparent;
+  color: inherit;
+  padding: 10px 14px;
+  border-radius: 8px;
+  min-height: 44px;
+}
+.gpop-label-crop .lc-save {
+  background: #c82228;
+  border-color: #c82228;
+  color: white;
+}
+.gpop-label-crop button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.lc-page {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+}
+.lc-page[hidden] {
+  display: none;
+}
+.lc-page select {
+  color: inherit;
+  background: transparent;
+  padding: 8px;
+}
+.lc-surface {
+  position: relative;
+  max-width: 100%;
+  margin: 14px auto;
+  overflow: hidden;
+  touch-action: none;
+  cursor: crosshair;
+  line-height: 0;
+  background: white;
+}
+.lc-surface canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.lc-box {
+  position: absolute;
+  pointer-events: none;
+  border: 2px solid #e4202b;
+  box-shadow: 0 0 0 3000px #0007;
+  box-sizing: border-box;
+}
+.lc-edges {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 20px;
+}
+.lc-edges label {
+  display: block;
+}
+.lc-edges output {
+  float: right;
+}
+.lc-edges input {
+  display: block;
+  width: 100%;
+  accent-color: #c82228;
+  margin: 8px 0;
+}
+.gpop-label-crop .lc-error {
+  color: #a5121b;
+}
+.lc-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+html[data-theme="dark"] .gpop-label-crop {
+  background: #1a2332;
+  color: #f2f5fa;
+  border-color: #556176;
+}
+html[data-theme="dark"] .gpop-label-crop .lc-error {
+  color: #ffb6b9;
+}
+@media (max-width: 500px) {
+  .gpop-label-crop {
+    padding: 15px;
+  }
+  .lc-actions button {
+    flex: 1;
+  }
+  .lc-edges {
+    gap: 8px 14px;
+  }
+}

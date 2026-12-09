@@ -32,6 +32,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import ShippingLabelEditor from "./ShippingLabelEditor";
 import AccountSwitcher from "./AccountSwitcher";
 import { accountStore, signOutCurrentAccount } from "./accountAuth";
 import { shippingChoices } from "./shippingChoices";
@@ -3059,6 +3060,7 @@ function FulfillmentForm({
     [uncredited, setUncredited] = useState(false),
     [quantity, setQuantity] = useState(1),
     [files, setFiles] = useState<File[]>(initialLabels),
+    [originalFiles, setOriginalFiles] = useState<File[]>(initialLabels),
     [marketplace, setMarketplace] = useState(initialLabels.length ? "Depop" : "eBay"),
     [orderId, setOrderId] = useState(""),
     [notes, setNotes] = useState(""),
@@ -3091,6 +3093,7 @@ function FulfillmentForm({
     paths.current = [];
     key.current = crypto.randomUUID();
     setFiles(fs);
+    setOriginalFiles(fs);
     setError("");
   };
   const next = () => {
@@ -3261,13 +3264,18 @@ function FulfillmentForm({
             </label>
             <div className="label-previews">
               {files.map((f, i) => (
-                <div key={f.name + i}>
+                <div key={i}>
                   {f.type.startsWith("image/") ? (
                     <img src={previews[i]} alt={`Prepaid label ${i + 1}`} />
                   ) : (
                     <iframe title={f.name} src={previews[i]} />
                   )}
                   <span>{f.name}</span>
+                  <ShippingLabelEditor file={f} original={originalFiles[i] || f} onChange={(cropped) => {
+                    if (!validLabel(cropped)) {setError("The cropped label must be a PDF, PNG, or JPG up to 10 MB.");return;}
+                    setFiles((current) => current.map((file,index) => index===i ? cropped : file));
+                    paths.current=[];key.current=crypto.randomUUID();setError("");
+                  }} />
                 </div>
               ))}
             </div>

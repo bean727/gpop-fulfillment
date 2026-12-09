@@ -2378,3 +2378,7 @@ button:focus-visible {
 .auth-card .account-switcher { margin:20px 0; }
 
 .topbar-right button.account-trigger { display:inline-flex; width:40px; min-width:40px; height:40px; padding:0; }
+.shipping-label-editor{padding:12px;display:grid;gap:10px}.crop-warning{margin:0;padding:12px;border:1px solid #c98f38;border-radius:8px;background:#fff5dc;color:#694000;font-size:13px;line-height:1.5}.crop-warning strong{display:block;margin-bottom:5px}.shipping-label-editor .button-row{display:flex;gap:8px;flex-wrap:wrap}.shipping-label-editor .secondary{font-size:13px}html[data-theme=dark] .crop-warning{background:#3a2c17;color:#ffda94;border-color:#9e7734}
+
+.label-previews > div { width: min(100%, 280px); font-size: 13px; }
+.label-previews img, .label-previews iframe { width: 100%; }

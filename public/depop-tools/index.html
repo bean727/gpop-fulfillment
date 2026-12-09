@@ -293,7 +293,8 @@ dialog{color:#f0f4ff;background:var(--panel);border:1px solid var(--line);border
     }
   }
 }
-</style></head>
+</style><link rel="stylesheet" href="/label-crop.css"><script src="/label-crop.js"></script>
+</head>
 <body><main>
 
 <div class="row app-tabs" role="tablist" aria-label="Depop tools">
@@ -1419,6 +1420,7 @@ function textRows(page,content) {
   for (const item of content.items) {
     if (!item.str?.trim()) continue;
     const [, , , ,x,y]=pdfjsLib.Util.transform(view.transform,item.transform);
+    if (x < -2 || y < -2 || x > view.width+2 || y > view.height+2) continue;
     sections.push({str:item.str.trim(),x,y,w:item.width});
   }
   sections.sort((a,b)=>a.y-b.y || a.x-b.x);
@@ -1788,9 +1790,10 @@ async function importPDF(files,op) {
         cancelled(op);
         working('Reading page '+n+' of '+doc.numPages+' · PDF '+(i+1)+' of '+files.length,(i+(n-1)/doc.numPages),files.length);
         await tick();
-        let info=parseLabel([]), problem='';
+        let info=parseLabel([]), problem='', cropWarning='';
         try {
           const page=await doc.getPage(n), content=await page.getTextContent();
+          if(globalThis.GPOPLabelCrop){try{cropWarning=await GPOPLabelCrop.inspectPage(page);}catch{cropWarning='Crop could not be checked automatically. Review the original label.';}}
           info=parseLabel(textRows(page,content));
           if (!info.multiple && (!info.name || !info.lines.length || !info.zip) && !info.international) {
             working('Reading image text on page '+n+' of PDF '+(i+1)+'…',(i+(n-1)/doc.numPages),files.length);
@@ -1804,7 +1807,7 @@ async function importPDF(files,op) {
         if (info.multiple) problem='Multiple labels on one PDF page. Split them into individual pages before importing.';
         else if (!problem && (!info.name || !info.lines.length)) problem='Recipient information is incomplete. Review the original page.';
         if (problem) issue(file.name+' · p. '+n,problem);
-        data.labels.push({id:++serial,source,n,info,error:problem,items:[],candidates:[],score:0,status:'Unmatched',reason:'Run Match labels to find sales.',edits:new Map(),custom:'',mode:prefs.mode,manual:false,excluded:false,duplicate:false});
+        data.labels.push({id:++serial,source,n,info,error:problem,cropWarning:cropWarning || ((!info.name || !info.lines.length)?'The recipient could not be read. Review the label crop and original image.':''),items:[],candidates:[],score:0,status:'Unmatched',reason:'Run Match labels to find sales.',edits:new Map(),custom:'',mode:prefs.mode,manual:false,excluded:false,duplicate:false});
         source.count++;
       }
     } catch (error) {
@@ -1813,6 +1816,40 @@ async function importPDF(files,op) {
       issue(file.name,'Could not open the PDF. '+error.message);
     }
   }
+}
+async function cropToolLabel(label) {
+  if(operation)return;
+  await run(async op=>{
+    if(!globalThis.GPOPLabelCrop)throw Error('The crop editor did not load. Refresh this page.');
+    const file=new File([label.source.bytes.slice()],label.source.name,{type:'application/pdf'});
+    const cropped=await GPOPLabelCrop.edit({file,pdfjs:pdfEngine(),PDFLib:ensure('PDFLib','pdf-lib'),pageIndex:label.n-1,singlePage:true});
+    if(!cropped)return;
+    cancelled(op);
+    const before=data.labels.length;
+    await importPDF([cropped],op);
+    const replacement=data.labels[before];
+    if(!replacement)throw Error('The cropped label could not be read. Original kept.');
+    data.labels.splice(before,1);
+    if(!label.cropOriginal)label.cropOriginal={source:label.source,n:label.n,info:label.info,error:label.error,cropWarning:label.cropWarning};
+    const previous=label.source;previous.count--;
+    if(previous.isCrop){data.pdf=data.pdf.filter(s=>s!==previous);data.pdfSeen.delete(previous.key);await previous.doc.destroy().catch(()=>{});}
+    replacement.source.isCrop=true;
+    Object.assign(label,{source:replacement.source,n:replacement.n,info:replacement.info,error:replacement.error,cropWarning:'',footer:null});
+    if(label.workspaceLabelId){label.status='Confirmed';label.manual=true;label.reason='Items assigned from the original GPOP fulfillment order. Label crop reviewed.';}
+    applyMatches();clearPreview();
+    if(active===label)openReview(label);
+    $('activity').textContent='Label crop saved for this session. The original can be restored.';
+  });
+}
+async function restoreToolLabel(label) {
+  if(operation||!label.cropOriginal)return;
+  await run(async()=>{
+    const previous=label.source;previous.count--;
+    Object.assign(label,label.cropOriginal);label.source.count++;label.cropOriginal=null;label.footer=null;
+    data.pdf=data.pdf.filter(s=>s!==previous);data.pdfSeen.delete(previous.key);await previous.doc.destroy().catch(()=>{});
+    applyMatches();clearPreview();if(active===label)openReview(label);
+    $('activity').textContent='Original label restored.';
+  });
 }
 async function importFiles(kind,files) {
   if (!files.length || operation) return;
@@ -1955,6 +1992,7 @@ function render() {
     const item=create('td',r.item.length>150?r.item.slice(0,147)+'…':r.item), file=create('td',r.file);
     if (r.suggestions) item.append(create('small',' · Suggested'));
     if (l.duplicate) file.append(create('small',' · Duplicate','review'));
+    if (l.cropWarning) file.append(create('div','Review crop: '+l.cropWarning,'review'));
     tr.append(file,create('td',r.name),item,create('td',r.sku),create('td',r.score+'%'+(l.workspaceLabelId?' · GPOP order':l.manual?' · Manual':'')));
     const state=create('td'), color={Confirmed:'confirmed','Needs review':'review',Unmatched:'unmatched',Excluded:'muted'}[r.status];
     state.append(create('span',r.status,'tag '+color));
@@ -1966,7 +2004,8 @@ function render() {
       (l.activeDuplicate?'Duplicate tracking number. Choose the copy to keep.':'Item text is missing.'):l.reason,'muted'));
     tr.append(state);
     const buttons=create('td'), controls=create('div','','controls');
-    controls.append(action('Edit',()=>openReview(l)),action('Preview',()=>{openReview(l,true); openHDPreview('modified');}));
+    controls.append(action('Edit',()=>openReview(l)),action('Preview',()=>{openReview(l,true); openHDPreview('modified');}),action('Crop',()=>void cropToolLabel(l)));
+    if(l.cropOriginal)controls.append(action('Restore original',()=>void restoreToolLabel(l)));
     buttons.append(controls); tr.append(buttons);
     return tr;
   });
