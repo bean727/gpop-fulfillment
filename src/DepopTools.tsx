@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePageScrollLock } from "./pageScroll";
 import { db } from "./api";
 import { matchedLabelFiles } from "./labelBridge";
 import { useTheme } from "./Theme";
@@ -10,6 +11,7 @@ import type { CatalogNameChange } from "./catalog";
 
 export default function DepopTools({
   seller,
+  active,
   onLabels,
   labels,
   orders,
@@ -22,6 +24,7 @@ export default function DepopTools({
   onOrdersCompleted,
 }: {
   seller: boolean;
+  active: boolean;
   onLabels: (files: File[]) => void;
   labels: Row[];
   orders: Row[];
@@ -68,6 +71,41 @@ export default function DepopTools({
       "*",
     );
   const [height, setHeight] = useState(1000);
+  const [toolsModalOpen, setToolsModalOpen] = useState(false);
+  const [viewport, setViewport] = useState({
+    height: window.visualViewport?.height || window.innerHeight,
+    top: window.visualViewport?.offsetTop || 0,
+  });
+  usePageScrollLock(active && toolsModalOpen);
+  useEffect(() => {
+    let pending = 0;
+    const send = () => {
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(() => {
+        const height = Math.round(
+            window.visualViewport?.height || window.innerHeight,
+          ),
+          top = Math.round(window.visualViewport?.offsetTop || 0);
+        setViewport((old) =>
+          old.height === height && old.top === top ? old : { height, top },
+        );
+        frame.current?.contentWindow?.postMessage(
+          { type: "gpop:viewport", height },
+          "*",
+        );
+      });
+    };
+    window.addEventListener("resize", send);
+    window.visualViewport?.addEventListener("resize", send);
+    window.visualViewport?.addEventListener("scroll", send);
+    send();
+    return () => {
+      cancelAnimationFrame(pending);
+      window.removeEventListener("resize", send);
+      window.visualViewport?.removeEventListener("resize", send);
+      window.visualViewport?.removeEventListener("scroll", send);
+    };
+  }, []);
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
   const pendingImport = useRef<{
@@ -293,7 +331,28 @@ export default function DepopTools({
         Number.isFinite(message.height) &&
         message.height > 0
       )
-        setHeight(Math.max(600, Math.min(6000, message.height + 24)));
+        setHeight((previous) => {
+          const next = Math.max(
+            300,
+            Math.min(1000000, Math.ceil(message.height) + 8),
+          );
+          return Math.abs(previous - next) > 2 ? next : previous;
+        });
+      if (
+        message?.type === "gpop:tools-modal" &&
+        typeof message.open === "boolean"
+      )
+        setToolsModalOpen(message.open);
+      if (message?.type === "gpop:get-viewport")
+        frame.current?.contentWindow?.postMessage(
+          {
+            type: "gpop:viewport",
+            height: Math.round(
+              window.visualViewport?.height || window.innerHeight,
+            ),
+          },
+          "*",
+        );
       if (message?.type === "gpop:matched-labels" && seller) {
         try {
           callback.current(matchedLabelFiles(message.files));
@@ -341,20 +400,36 @@ export default function DepopTools({
         importedIds={importedIds}
         onImport={importSubmitted}
       />
-      <iframe
-        ref={frame}
-        title="Depop shipping matcher and box label printer"
-        src={`/depop-tools/index.html?fulfillment=${seller ? "1" : "0"}&theme=${initialTheme.current}`}
-        onLoad={() => {
-          sendTheme();
-          frame.current?.contentWindow?.postMessage(
-            { type: "gpop:get-import-state" },
-            "*",
-          );
-        }}
-        sandbox="allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals"
-        style={{ height }}
-      />
+      <div className="depop-frame-host" style={{ height }}>
+        <iframe
+          ref={frame}
+          title="Depop shipping matcher and box label printer"
+          src={`/depop-tools/index.html?fulfillment=${seller ? "1" : "0"}&theme=${initialTheme.current}`}
+          onLoad={() => {
+            setToolsModalOpen(false);
+            sendTheme();
+            frame.current?.contentWindow?.postMessage(
+              {
+                type: "gpop:viewport",
+                height: Math.round(
+                  window.visualViewport?.height || window.innerHeight,
+                ),
+              },
+              "*",
+            );
+            frame.current?.contentWindow?.postMessage(
+              { type: "gpop:get-import-state" },
+              "*",
+            );
+          }}
+          sandbox="allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals"
+          className={active && toolsModalOpen ? "tools-modal-open" : undefined}
+          style={{
+            height: active && toolsModalOpen ? viewport.height : height,
+            top: active && toolsModalOpen ? viewport.top : undefined,
+          }}
+        />
+      </div>
     </section>
   );
 }

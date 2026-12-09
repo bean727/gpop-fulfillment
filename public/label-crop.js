@@ -533,7 +533,7 @@
       dialog?.remove();
       if (pdf) await pdf.destroy();
       editing = false;
-      oldFocus?.focus();
+      oldFocus?.focus({preventScroll:true});
     }
   }
   root.GPOPLabelCrop = {

@@ -32,6 +32,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { usePageScrollLock } from "./pageScroll";
 import ShortcutSharing from "./ShortcutSharing";
 import SharedLabelReceiver from "./SharedLabelReceiver";
 import ShippingLabelEditor from "./ShippingLabelEditor";
@@ -163,10 +164,9 @@ function Modal({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
+  usePageScrollLock(true);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement;
-    const oldOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     ref.current
       ?.querySelector<HTMLElement>("button,input,select,textarea")
       ?.focus();
@@ -194,9 +194,8 @@ function Modal({
     };
     document.addEventListener("keydown", key);
     return () => {
-      document.body.style.overflow = oldOverflow;
       document.removeEventListener("keydown", key);
-      previous?.focus();
+      previous?.focus({preventScroll:true});
     };
   }, []);
   return (
@@ -434,6 +433,9 @@ export default function App() {
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, [mobile]);
+  usePageScrollLock(mobile);
+  useEffect(()=>{const query=matchMedia('(max-width: 760px)');const resize=()=>{if(!query.matches)setMobile(false);};query.addEventListener('change',resize);return()=>query.removeEventListener('change',resize);},[]);
+  useEffect(()=>{window.scrollTo({top:0,left:0,behavior:'instant'});},[page]);
   const closeNavigation = () => {
     setMobile(false);
     menuButton.current?.focus();
@@ -2793,7 +2795,7 @@ export default function App() {
           )}
         </div>
       </aside>
-      <div className="main-wrap">
+      <div className="main-wrap" inert={mobile}>
         <header className="topbar">
           <button
             className="mobile-menu"
@@ -2919,7 +2921,7 @@ export default function App() {
           )}
           {toolsOpened && (
             <div hidden={page !== "Depop Tools"}>
-              <DepopTools onOrdersCompleted={reload} items={rows("fulfillment_items")} variants={rows("product_variants")} products={rows("products")} catalogCodes={rows("product_catalog_codes")} onCatalogRename={async (changes) => {
+              <DepopTools active={page === "Depop Tools"} onOrdersCompleted={reload} items={rows("fulfillment_items")} variants={rows("product_variants")} products={rows("products")} catalogCodes={rows("product_catalog_codes")} onCatalogRename={async (changes) => {
                 const { data: saved, error } = await db!.rpc("rename_catalog_products", { changes });
                 if (error) throw error;
                 setData((current) => ({ ...current, products: (current.products || []).map((product) => {

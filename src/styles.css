@@ -2384,3 +2384,13 @@ button:focus-visible {
 .label-previews img, .label-previews iframe { width: 100%; }
 
 .shortcut-sharing p,.shortcut-steps li{line-height:1.65}.shortcut-sharing input{width:100%;min-width:0;max-width:100%;margin:8px 0}.shortcut-sharing .button-row{display:flex;gap:10px;flex-wrap:wrap}.shortcut-sharing details{margin-top:18px}.shortcut-steps{padding-left:22px}.shortcut-steps>li{margin:14px 0}.shortcut-sharing small{overflow-wrap:anywhere}
+
+/* Each page has one main scrollbar; navigation and overlays scroll independently. */
+html { scrollbar-gutter: stable; }
+.sidebar { overflow-y:auto; overflow-x:hidden; overscroll-behavior-y:contain; min-height:0; }
+.sidebar > * { flex-shrink:0; }
+.modal { overscroll-behavior:contain; max-height:90dvh; }
+.depop-frame-host { position:relative; min-width:0; overflow-anchor:none; }
+.depop-frame-host > iframe { display:block; width:100%; border:0; }
+.depop-frame-host > iframe.tools-modal-open { position:fixed; left:0; z-index:80; width:100%; max-width:none; }
+@media(max-width:760px){.sidebar.open{height:100dvh}.modal{max-height:calc(100dvh - env(safe-area-inset-top) - 12px)}}
