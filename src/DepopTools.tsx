@@ -40,6 +40,7 @@ export default function DepopTools({
   completionCallback.current = onOrdersCompleted;
   const completing = useRef(new Set<string>());
   const importedLabels = useRef(new Set<string>());
+  const [importedIds, setImportedIds] = useState<Set<string>>(new Set());
   const names = useMemo(
     () => catalogNames(products, catalogCodes),
     [products, catalogCodes],
@@ -96,7 +97,6 @@ export default function DepopTools({
       }, 600000);
       pendingImport.current = { id, resolve, reject, timer };
       try {
-        for (const file of files) importedLabels.current.add(file.id);
         frame.current.contentWindow.postMessage(
           { type: "gpop:import-submitted", id, files },
           "*",
@@ -138,6 +138,19 @@ export default function DepopTools({
         setReady(true);
         sendTheme();
         sendCatalog();
+        frame.current?.contentWindow?.postMessage(
+          { type: "gpop:get-import-state" },
+          "*",
+        );
+      }
+      if (
+        message?.type === "gpop:import-state" &&
+        Array.isArray(message.ids) &&
+        message.ids.every((id: unknown) => typeof id === "string")
+      ) {
+        const current = new Set<string>(message.ids);
+        importedLabels.current = current;
+        setImportedIds(current);
       }
       if (
         message?.type === "gpop:labels-exported" &&
@@ -325,13 +338,20 @@ export default function DepopTools({
         variants={variants}
         catalogCodes={catalogCodes}
         ready={ready}
+        importedIds={importedIds}
         onImport={importSubmitted}
       />
       <iframe
         ref={frame}
         title="Depop shipping matcher and box label printer"
         src={`/depop-tools/index.html?fulfillment=${seller ? "1" : "0"}&theme=${initialTheme.current}`}
-        onLoad={sendTheme}
+        onLoad={() => {
+          sendTheme();
+          frame.current?.contentWindow?.postMessage(
+            { type: "gpop:get-import-state" },
+            "*",
+          );
+        }}
         sandbox="allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals"
         style={{ height }}
       />

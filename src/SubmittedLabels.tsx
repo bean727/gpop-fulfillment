@@ -78,6 +78,7 @@ export default function SubmittedLabels({
   variants,
   catalogCodes,
   ready,
+  importedIds,
   onImport,
 }: {
   labels: Row[];
@@ -88,6 +89,7 @@ export default function SubmittedLabels({
   variants: Row[];
   catalogCodes: Row[];
   ready: boolean;
+  importedIds: ReadonlySet<string>;
   onImport: (files: SubmittedLabelFile[]) => Promise<LabelImportResult>;
 }) {
   const [open, setOpen] = useState(false);
@@ -110,7 +112,9 @@ export default function SubmittedLabels({
     "",
     includeClosed,
   );
-  const chosen = available.filter((label) => selected.has(label.id));
+  const chosen = available.filter(
+    (label) => selected.has(label.id) && !importedIds.has(label.id),
+  );
   const importSelected = async () => {
     if (busy || !chosen.length || !ready || !db) return;
     setBusy(true);
@@ -210,14 +214,23 @@ export default function SubmittedLabels({
             Photo labels are placed on a 4 × 6 inch PDF page. Review their size
             in the matcher before printing.
           </p>
+          <p className="muted" role="status">
+            {available.filter((label) => importedIds.has(label.id)).length}{" "}
+            imported this session ·{" "}
+            {available.filter((label) => !importedIds.has(label.id)).length} not
+            imported. Clearing the matcher or reloading this page resets import
+            status.
+          </p>
           <div className="submitted-label-list">
             {visible.map((label) => (
               <label key={label.id} className="submitted-label-option">
                 <input
                   type="checkbox"
-                  checked={selected.has(label.id)}
+                  checked={selected.has(label.id) && !importedIds.has(label.id)}
                   disabled={
-                    busy || (!selected.has(label.id) && chosen.length >= 10)
+                    busy ||
+                    importedIds.has(label.id) ||
+                    (!selected.has(label.id) && chosen.length >= 10)
                   }
                   onChange={() =>
                     setSelected((current) => {
@@ -230,6 +243,15 @@ export default function SubmittedLabels({
                 />
                 <span>
                   <strong>{label.name}</strong>
+                  <small>
+                    <span
+                      className={`badge ${importedIds.has(label.id) ? "green" : ""}`}
+                    >
+                      {importedIds.has(label.id)
+                        ? "Imported this session"
+                        : "Not imported"}
+                    </span>
+                  </small>
                   <span>
                     {label.order.reference} · {label.owner}
                   </span>

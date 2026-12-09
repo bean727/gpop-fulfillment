@@ -2773,6 +2773,7 @@ $('clear').onclick=async()=>{
   if (!window.confirm('Clear all imported files, matches, and edits from this session?')) return;
   const old=data;
   data=empty(); serial=0; active=null; draft=new Set();
+  publishWorkspaceImportState();
   if ($('review').open) $('review').close();
   $('search').value=''; $('filter').value='';
   $('tracking-input').value=''; resetTrackingLookup();
@@ -2910,6 +2911,9 @@ render();
 </script>
 <script>
 // Only label bytes from the containing workspace enter this importer.
+function publishWorkspaceImportState() {
+  if (parent!==window) parent.postMessage({type:'gpop:import-state',ids:[...(data.workspaceImports || [])]},'*');
+}
 async function importSubmittedLabels(message) {
   const reply = (result) => parent.postMessage({type:'gpop:submitted-imported', id:message.id, ...result}, '*');
   if (operation) {
@@ -2987,8 +2991,13 @@ async function importSubmittedLabels(message) {
   if (failure) issues.push(failure);
   const added = data.labels.length-before;
   $('activity').textContent = added+' label page(s) imported with their GPOP fulfillment items already assigned. Ready to print unless a duplicate or page warning needs review.';
+  publishWorkspaceImportState();
   reply({added,issues});
 }
+window.addEventListener('message',event=>{
+  if(event.source===parent && event.data?.type==='gpop:get-import-state')publishWorkspaceImportState();
+});
+publishWorkspaceImportState();
 window.addEventListener('message',event=>{
   if (event.source !== parent || event.data?.type !== 'gpop:import-submitted' || typeof event.data.id !== 'string') return;
   void importSubmittedLabels(event.data);

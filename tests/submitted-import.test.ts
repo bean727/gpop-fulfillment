@@ -5,7 +5,7 @@ const html = readFileSync(
   new URL("../public/depop-tools/index.html", import.meta.url),
   "utf8",
 );
-const start = html.indexOf("async function importSubmittedLabels(");
+const start = html.indexOf("function publishWorkspaceImportState()");
 const code = html.slice(
   start,
   html.indexOf("window.addEventListener('message',event=>{", start),
@@ -26,7 +26,8 @@ const orderItems = [
 function importer(pdfPages = 1) {
   const replies: any[] = [],
     importedFiles: File[] = [],
-    pages: number[][] = [];
+    pages: number[][] = [],
+    states: any[] = [];
   const data: any = { labels: [], issues: [] };
   const context: any = {
     ArrayBuffer,
@@ -41,7 +42,13 @@ function importer(pdfPages = 1) {
     serial: 0,
     operation: null,
     data,
-    parent: { postMessage: (message: any) => replies.push(message) },
+    window: {},
+    parent: {
+      postMessage: (message: any) =>
+        message.type === "gpop:import-state"
+          ? states.push(message.ids)
+          : replies.push(message),
+    },
     $: () => ({ textContent: "" }),
     run: async (task: any) => {
       try {
@@ -78,7 +85,7 @@ function importer(pdfPages = 1) {
     }),
   };
   runInNewContext(code, context);
-  return { context, replies, importedFiles, pages };
+  return { context, replies, importedFiles, pages, states };
 }
 it("imports a submitted PDF and skips the same ID on retry", async () => {
   const { context, replies, importedFiles } = importer();
@@ -244,4 +251,62 @@ it("keeps the linked items available when reviewing or printing quantities", () 
     context,
   );
   expect(context.itemText({}, item)).toBe("Watch · Large × 3");
+});
+
+it("publishes successful imports and resets status when the matcher session is cleared", async () => {
+  const { context, states } = importer();
+  await context.importSubmittedLabels({
+    id: "batch",
+    files: [
+      {
+        id: "one",
+        name: "label.pdf",
+        type: "application/pdf",
+        buffer: buffer(),
+        items: orderItems,
+      },
+    ],
+  });
+  expect(states.at(-1)).toEqual(["one"]);
+  context.data.workspaceImports = undefined;
+  context.data.labels = [];
+  context.publishWorkspaceImportState();
+  expect(states.at(-1)).toEqual([]);
+});
+it("does not mark failed label imports as imported", async () => {
+  const { context, states } = importer();
+  context.importPDF = async () => {};
+  await context.importSubmittedLabels({
+    id: "failed",
+    files: [
+      {
+        id: "broken",
+        name: "label.pdf",
+        type: "application/pdf",
+        buffer: buffer(),
+        items: orderItems,
+      },
+    ],
+  });
+  expect(states.at(-1)).toEqual([]);
+});
+it("retains status for successful files when a later file fails", async () => {
+  const { context, states } = importer();
+  const original = context.importPDF;
+  let calls = 0;
+  context.importPDF = async (files: File[]) => {
+    if (calls++) throw Error("Failed to read");
+    return original(files);
+  };
+  await context.importSubmittedLabels({
+    id: "partial",
+    files: ["one", "two"].map((id) => ({
+      id,
+      name: id + ".pdf",
+      type: "application/pdf",
+      buffer: buffer(),
+      items: orderItems,
+    })),
+  });
+  expect(states.at(-1)).toEqual(["one"]);
 });
