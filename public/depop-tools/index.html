@@ -2105,9 +2105,7 @@ function renderEditor() {
     input.value=itemText(l,s);
     input.oninput=()=>{l.edits.set(s.id,input.value); schedulePreview(); render(); updateIndividual();};
     const reset=action('Reset item text',()=>{l.edits.delete(s.id);renderEditor();schedulePreview();render();updateIndividual();});
-    field.append(input,reset);
-    if(s.workspaceItem){const qty=create('input');qty.type='number';qty.min='1';qty.max='100000';qty.value=String(s.quantity);qty.setAttribute('aria-label','Quantity of '+s.workspaceName+' in this package');qty.oninput=()=>{const value=Number(qty.value);if(!Number.isSafeInteger(value)||value<1||value>100000)return;s.quantity=value;s.count=String(value);l.edits.delete(s.id);input.value=itemText(l,s);schedulePreview();render();updateIndividual();};field.append(create('span','Quantity in this package'),qty);}
-    return field;
+    field.append(input,reset); return field;
   }));
   if (!items.length) editor.append(create('p','Select items to preview the packing text.'));
 }
@@ -2446,13 +2444,6 @@ async function layoutItemText(doc,l,items,settings,geometry) {
   return {positioned,size,font,canvasFont,canEncode,canvas,ctx};
 }
 async function appendLabel(doc,l,items,settings) {
-  if(l.workspaceOrderId){
-    const group=data.labels.filter(label=>label.workspaceOrderId===l.workspaceOrderId);
-    for(const [index,item] of l.workspaceOrderItems.entries()){
-      const total=group.flatMap(label=>label.items).filter(s=>s.workspaceOrderItemId===(item.id || index)).reduce((sum,s)=>sum+s.quantity,0);
-      if(total!==item.quantity)throw Error('Package quantities do not match the GPOP order total. Edit each label and set Quantity in this package before exporting.');
-    }
-  }
   const lib=ensure('PDFLib','pdf-lib');
   const geometry=await labelGeometry(l);
   const {original,crop,rotation,w,h,width,height}=geometry;
@@ -2992,25 +2983,6 @@ render();
 function publishWorkspaceImportState() {
   if (parent!==window) parent.postMessage({type:'gpop:import-state',ids:[...(data.workspaceImports || [])]},'*');
 }
-function distributeWorkspaceItems() {
-  const groups=new Map();
-  for(const label of data.labels){if(!label.workspaceOrderId)continue;const group=groups.get(label.workspaceOrderId)||[];group.push(label);groups.set(label.workspaceOrderId,group);}
-  for(const group of groups.values()){
-    if(!group.some(l=>l.workspaceAllocationPending))continue;
-    const complete=group[0].workspaceOrderLabelIds.every(id=>group.some(l=>l.workspaceLabelId===id));
-    const totals=group[0].workspaceOrderItems;
-    const even=totals.length===1 && totals[0].quantity>=group.length && totals[0].quantity%group.length===0;
-    for(const label of group){
-      label.items=[];label.workspaceItems=[];label.manual=true;
-      if(!complete){label.status='Needs review';label.score=0;label.reason='Import all labels for this order before distributing its items.';continue;}
-      if(!even){label.workspaceItems=label.workspaceItemTemplates.map(item=>({...item,quantity:1,count:'1'}));label.status='Needs review';label.score=0;label.reason='This order has mixed items or uneven quantities. Assign the actual items in each package before exporting.';continue;}
-      const quantity=totals[0].quantity/group.length;
-      const item={...label.workspaceItemTemplates[0],quantity,count:String(quantity)};
-      label.items=[item];label.workspaceItems=[item];label.status='Confirmed';label.score=100;label.workspaceAllocationPending=false;
-      label.reason='Order quantity distributed evenly across all its labels.';
-    }
-  }
-}
 async function importSubmittedLabels(message) {
   const reply = (result) => parent.postMessage({type:'gpop:submitted-imported', id:message.id, ...result}, '*');
   if (operation) {
@@ -3030,7 +3002,7 @@ async function importSubmittedLabels(message) {
       if (!Array.isArray(entry.items) || !entry.items.length || entry.items.length>100 || entry.items.some(item=>
         !item || typeof item.name!=='string' || !item.name.trim() || typeof item.variant!=='string' || typeof item.code!=='string' || typeof item.sku!=='string' || !Number.isSafeInteger(item.quantity) || item.quantity<1 || item.quantity>100000))
         throw Error('The submitted label is missing its fulfillment items. Refresh GPOP before importing.');
-      return {id:entry.id, file, items:entry.items,orderId:typeof entry.orderId==='string'?entry.orderId:entry.id,orderLabelIds:Array.isArray(entry.orderLabelIds)&&entry.orderLabelIds.length?entry.orderLabelIds:[entry.id]};
+      return {id:entry.id, file, items:entry.items};
     });
   } catch(error) {
     reply({error:error.message});
@@ -3068,10 +3040,9 @@ async function importSubmittedLabels(message) {
         await importPDF([file],op);
         for (const label of data.labels.slice(previous)) {
           const fields=Object.fromEntries(Object.keys(F).map(key=>[key,'']));
-          const items=entry.items.map(item=>({...fields,id:++serial,workspaceItem:true,workspaceOrderItemId:item.id || entry.items.indexOf(item),workspaceName:item.name,workspaceVariant:item.variant,
+          const items=entry.items.map(item=>({...fields,id:++serial,workspaceItem:true,workspaceName:item.name,workspaceVariant:item.variant,
             catalogCode:item.code,sku:item.sku,quantity:item.quantity,count:String(item.quantity),desc:[item.name,item.variant].filter(Boolean).join(' · '),
             name:label.info.name || '',geo:label.info.geo,tracking:'',refunded:false,bundleItem:false}));
-          label.workspaceOrderId=entry.orderId;label.workspaceOrderLabelIds=entry.orderLabelIds;label.workspaceOrderItems=entry.items;label.workspaceItemTemplates=items;label.workspaceAllocationPending=true;
           label.workspaceLabelId=entry.id;label.workspacePageCount=data.labels.length-previous;label.workspaceItems=items;
           label.items=items;label.manual=true;label.status='Confirmed';label.score=100;label.candidates=[];
           label.mode='short';label.reason='Items assigned from the original GPOP fulfillment order. No sales CSV match needed.';
@@ -3082,14 +3053,13 @@ async function importSubmittedLabels(message) {
       failure = error.message;
       throw error;
     } finally {
-      distributeWorkspaceItems();
       if (hadMatches) applyMatches(); else trackDuplicates();
     }
   });
   const issues = data.issues.slice(issueStart);
   if (failure) issues.push(failure);
   const added = data.labels.length-before;
-  $('activity').textContent = added+' label page(s) imported. Order quantities are shared across labels. Check Needs review before exporting.';
+  $('activity').textContent = added+' label page(s) imported with their GPOP fulfillment items already assigned. Ready to print unless a duplicate or page warning needs review.';
   publishWorkspaceImportState();
   reply({added,issues});
 }

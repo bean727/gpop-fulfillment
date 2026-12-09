@@ -11,8 +11,6 @@ export type SubmittedLabelFile = {
   type: string;
   buffer: ArrayBuffer;
   items: SubmittedOrderItem[];
-  orderId?: string;
-  orderLabelIds?: string[];
 };
 
 export function submittedLabels(
@@ -152,8 +150,6 @@ export default function SubmittedLabels({
           type: format.type,
           buffer,
           items: orderItems,
-          orderId: label.order.id,
-          orderLabelIds: labels.filter((entry) => entry.request_id === label.order.id).map((entry) => entry.id),
         });
       }
       const result = await onImport(files);
