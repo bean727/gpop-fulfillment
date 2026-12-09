@@ -156,7 +156,7 @@ it("rejects invalid batches and reports busy state without changing imports", as
   expect(importedFiles).toHaveLength(0);
 });
 
-it("assigns the exact fulfillment item and quantity to every PDF page without importing sales", async () => {
+it("assigns the exact fulfillment item and quantity across PDF pages without importing sales", async () => {
   const { context, replies } = importer(2);
   await context.importSubmittedLabels({
     id: "batch",
@@ -181,7 +181,7 @@ it("assigns the exact fulfillment item and quantity to every PDF page without im
       workspaceName: "Silver Digital Watch",
       workspaceVariant: "Large",
       catalogCode: "W2",
-      quantity: 2,
+      quantity: 1,
       sku: "WATCH",
     });
   }
@@ -309,4 +309,20 @@ it("retains status for successful files when a later file fails", async () => {
     })),
   });
   expect(states.at(-1)).toEqual(["one"]);
+});
+
+it("distributes four units across four label files even when imported in separate batches",async()=>{
+ const {context}=importer();
+ const ids=['a','b','c','d'];
+ const file=(id:string)=>({id,name:id+'.pdf',type:'application/pdf',buffer:buffer(),orderId:'order',orderLabelIds:ids,items:[{...orderItems[0],quantity:4}]});
+ await context.importSubmittedLabels({id:'batch1',files:ids.slice(0,2).map(file)});
+ expect(context.data.labels.every((l:any)=>l.status==='Needs review'&&l.items.length===0)).toBe(true);
+ await context.importSubmittedLabels({id:'batch2',files:ids.slice(2).map(file)});
+ expect(context.data.labels.map((l:any)=>l.items[0].quantity)).toEqual([1,1,1,1]);
+ expect(context.data.labels.every((l:any)=>l.status==='Confirmed')).toBe(true);
+});
+it("does not guess package contents for uneven quantities",async()=>{
+ const {context}=importer(3);
+ await context.importSubmittedLabels({id:'batch',files:[{id:'a',name:'a.pdf',type:'application/pdf',buffer:buffer(),items:orderItems}]});
+ expect(context.data.labels.every((l:any)=>l.status==='Needs review'&&l.items.length===0)).toBe(true);
 });
