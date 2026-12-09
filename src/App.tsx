@@ -32,6 +32,8 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import ShortcutSharing from "./ShortcutSharing";
+import SharedLabelReceiver from "./SharedLabelReceiver";
 import ShippingLabelEditor from "./ShippingLabelEditor";
 import AccountSwitcher from "./AccountSwitcher";
 import { accountStore, signOutCurrentAccount } from "./accountAuth";
@@ -233,6 +235,7 @@ export default function App() {
     [busy, setBusy] = useState(false),
     [modal, setModal] = useState<ReactNode>(null),
     [matchedLabels, setMatchedLabels] = useState<File[]>([]),
+    [sharedReadyId, setSharedReadyId] = useState(""),
     [toolsOpened, setToolsOpened] = useState(false),
     [showDeleted, setShowDeleted] = useState(false),
     [showDeletedCredits, setShowDeletedCredits] = useState(false),
@@ -351,7 +354,7 @@ export default function App() {
       if (previous !== next) {
         accountId.current = next;
         ++loadVersion.current;
-        setData({}); setAssetUrls({}); setModal(null); setMatchedLabels([]);
+        setData({}); setAssetUrls({}); setModal(null); setMatchedLabels([]);setSharedReadyId("");
         setToolsOpened(false); setNotice(""); setError(""); setBusy(false);
         setSearch(""); setCategory("All categories"); setMobile(false);
         setShowDeleted(false); setShowDeletedCredits(false); setShowSuspendedSellers(false);
@@ -2090,6 +2093,8 @@ export default function App() {
   else if (page === "Submit Shipping Label")
     content = (
       <FulfillmentForm
+        key={sharedReadyId || "regular"}
+        initialMarketplace={sharedReadyId ? "Other" : undefined}
         initialLabels={matchedLabels}
         onSavingChange={setBusy}
         openDepopTools={() => navigate("Depop Tools")}
@@ -2423,6 +2428,7 @@ export default function App() {
     content = (
       <div className="settings-grid">
         <AppearanceSettings />
+        {!admin && <ShortcutSharing key={session?.user.id} />}
         {import.meta.env.DEV && admin && <LabelStorageCheck />}
         <section className="panel padded">
           <h3>Profile</h3>
@@ -2835,6 +2841,7 @@ export default function App() {
           ))}
         </nav>
         <main>
+          {!loading && profile && !profile.suspended && <SharedLabelReceiver key={session?.user.id} userId={session.user.id} onReady={(file,id)=>{setMatchedLabels([file]);setSharedReadyId(id);setNotice("Shared label attached. Select your item, review the label and submit.");navigate("Submit Shipping Label");}} />}
           <div className="page-heading">
             <div>
               <div className="page-eyebrow">
@@ -3033,6 +3040,7 @@ function Profit({ cost, resale }: { cost: number; resale: number }) {
 
 function FulfillmentForm({
   initialLabels,
+  initialMarketplace,
   onSavingChange,
   openDepopTools,
   balances,
@@ -3044,6 +3052,7 @@ function FulfillmentForm({
   onSubmit,
 }: {
   initialLabels: File[];
+  initialMarketplace?: string;
   onSavingChange: (saving: boolean) => void;
   openDepopTools: () => void;
   balances: Row[];
@@ -3061,7 +3070,7 @@ function FulfillmentForm({
     [quantity, setQuantity] = useState(1),
     [files, setFiles] = useState<File[]>(initialLabels),
     [originalFiles, setOriginalFiles] = useState<File[]>(initialLabels),
-    [marketplace, setMarketplace] = useState(initialLabels.length ? "Depop" : "eBay"),
+    [marketplace, setMarketplace] = useState(initialMarketplace || (initialLabels.length ? "Depop" : "eBay")),
     [orderId, setOrderId] = useState(""),
     [notes, setNotes] = useState(""),
     [error, setError] = useState(""),

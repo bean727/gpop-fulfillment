@@ -2382,3 +2382,5 @@ button:focus-visible {
 
 .label-previews > div { width: min(100%, 280px); font-size: 13px; }
 .label-previews img, .label-previews iframe { width: 100%; }
+
+.shortcut-sharing p,.shortcut-steps li{line-height:1.65}.shortcut-sharing input{width:100%;min-width:0;max-width:100%;margin:8px 0}.shortcut-sharing .button-row{display:flex;gap:10px;flex-wrap:wrap}.shortcut-sharing details{margin-top:18px}.shortcut-steps{padding-left:22px}.shortcut-steps>li{margin:14px 0}.shortcut-sharing small{overflow-wrap:anywhere}

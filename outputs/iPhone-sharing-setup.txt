@@ -1,0 +1,21 @@
+GPOP iPhone Label Sharing
+
+Activation
+1. Run iphone-label-sharing-update.sql in the project's Supabase SQL Editor.
+2. Create an Edge Function named label-share and deploy label-share-function.ts as its index.ts.
+3. Turn OFF the new function's legacy JWT gateway verification. The function validates upload-only sharing keys itself and validates signed-in users for draft downloads. Do not change invite-seller or any other existing function.
+4. Supabase provides SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY automatically. No new email or paid account is required.
+5. Publish the application source. Seller Settings includes iPhone label sharing, a personal opt-in key and the exact Apple Shortcuts recipe.
+
+Seller flow
+Share one PDF, PNG or photo -> Send label to GPOP -> sign in if needed -> Submit Shipping Label opens with the file attached -> choose item and marketplace -> review/crop -> submit.
+A draft does not create an order, consume credits or change an outstanding balance.
+Each seller installs the shortcut in Apple Shortcuts and uses their own key. Do not distribute a shortcut containing someone else's key. A generic template can be shared without its key.
+This package contains no signed .shortcut file or iCloud installation link. Signing/importing a distributable shortcut requires Apple tooling or creating and sharing it from the Shortcuts app; this Windows workspace cannot verify that iPhone step.
+
+Data handling
+Private storage bucket label-share-drafts. Downloading requires the owner to be signed in and active. A successful web download is acknowledged and its temporary server copy is deleted. Draft links expire after 24 hours; expired server objects are cleaned opportunistically on subsequent successful uploads. Sharing keys expire after 90 days and can be disabled/replaced. Only a SHA-256 hash is stored on the server. Per-seller limits: 10 MB per label, 60 uploads/day, 20 unexpired pending drafts. Existing shipping-label retention and orders are unchanged.
+
+Validation
+165 automated tests and production build pass before activation, including sharing-key isolation/revocation, size/type/rate limits, cross-account draft rejection, failure cleanup and no order/credit writes.
+A real iPhone Share Sheet test remains required after the seller creates the shortcut.

@@ -20,3 +20,6 @@ enabled = true
 file_size_limit = "10MiB"
 [functions.invite-seller]
 verify_jwt = false
+
+[functions.label-share]
+verify_jwt = false
