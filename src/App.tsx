@@ -248,7 +248,7 @@ export default function App() {
     [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   useEffect(() => {
     if (page === "Depop Tools") setToolsOpened(true);
-  }, [page]);
+  }, [page, session?.user?.id]);
   const accountId = useRef<string | null>(null);
   const loadVersion = useRef(0);
   const maintenanceAttempt = useRef(0);
