@@ -122,3 +122,20 @@ it("does not complete orders when PDF generation fails", async () => {
   expect(sequence).toEqual([]);
   expect(completed).toEqual([]);
 });
+
+it("selected PDF completes only selected exportable labels, leaving other imported labels out", async () => {
+  const { context, built, completed } = exportContext([
+    { id: "included", confirmed: true },
+    { id: "not-selected", confirmed: true },
+    { id: "needs-review", confirmed: false },
+  ], ["included", "needs-review"]);
+  await context.exportLabels("selected");
+  expect(built).toEqual([["included"]]);
+  expect(completed).toEqual([["included"]]);
+});
+it("does not complete orders when starting the PDF download fails", async () => {
+  const { context, completed } = exportContext([{ id: "ready", confirmed: true }]);
+  context.download = () => { throw Error("Download failed"); };
+  await expect(context.exportLabels("combined")).rejects.toThrow("Download failed");
+  expect(completed).toEqual([]);
+});

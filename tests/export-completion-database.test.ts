@@ -287,3 +287,17 @@ it("rejects unknown label IDs atomically", async () => {
   ).toBe("pending_review");
   await unchanged(f.variant);
 });
+
+it("completes only the exported order and leaves unrelated orders and their stock unchanged", async () => {
+  const included = await fixture();
+  const includedOrder = await rpc("submit_fulfillment", included.payload);
+  const includedLabel = await orderLabel(includedOrder.id);
+  const excluded = await fixture();
+  const excludedOrder = await rpc("submit_fulfillment", excluded.payload);
+  await identity(admin);
+  expect(await complete([includedLabel])).toEqual({ completed: 1, already_completed: 0, skipped: 0 });
+  expect((await row("select status from public.fulfillment_requests where id=$1", [includedOrder.id])).status).toBe("completed");
+  expect((await row("select status from public.fulfillment_requests where id=$1", [excludedOrder.id])).status).toBe("pending_review");
+  expect(await row("select stock,committed,shipped from public.product_variants where id=$1", [excluded.variant])).toEqual({ stock: 20, committed: 7, shipped: 0 });
+  await unchanged(excluded.variant);
+});
