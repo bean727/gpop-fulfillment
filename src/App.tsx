@@ -1764,7 +1764,9 @@ export default function App() {
             : "Submitted shipping labels and fulfillment updates will appear here."}
         </Empty>
       ) : (
-        <div className="table-wrap">
+        <div className="orders-table-shell">
+          <p className="orders-scroll-hint" id="orders-scroll-help"><ArrowRight size={14} aria-hidden="true" /> Swipe across to see order details</p>
+          <div className="table-wrap orders-table-scroll" role="region" aria-label="Orders" aria-describedby="orders-scroll-help" tabIndex={0}>
           <table>
             <thead>
               <tr>
@@ -1810,6 +1812,7 @@ export default function App() {
                 ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </div>

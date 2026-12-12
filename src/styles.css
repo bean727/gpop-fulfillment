@@ -2394,3 +2394,20 @@ html { scrollbar-gutter: stable; }
 .depop-frame-host > iframe { display:block; width:100%; border:0; }
 .depop-frame-host > iframe.tools-modal-open { position:fixed; left:0; z-index:80; width:100%; max-width:none; }
 @media(max-width:760px){.sidebar.open{height:100dvh}.modal{max-height:calc(100dvh - env(safe-area-inset-top) - 12px)}}
+
+/* Keep wide order tables contained and easy to navigate on touch screens. */
+.orders-table-shell { min-width: 0; max-width: 100%; }
+.orders-scroll-hint { display: none; }
+.orders-table-scroll:focus-visible { outline: 2px solid #c62828; outline-offset: -2px; }
+@media (max-width: 760px) {
+  .orders-scroll-hint { display: flex; align-items: center; gap: 7px; margin: 0; padding: 10px 16px; font-size: 12px; color: var(--text-muted, #61748e); background: var(--surface-raised, #f0f3f7); }
+  .orders-table-scroll { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: #c62828 var(--surface-raised, #f0f3f7); padding-bottom: 6px; }
+  .orders-table-scroll::-webkit-scrollbar { height: 6px; }
+  .orders-table-scroll::-webkit-scrollbar-track { background: var(--surface-raised, #f0f3f7); border-radius: 8px; }
+  .orders-table-scroll::-webkit-scrollbar-thumb { background: #c62828; border-radius: 8px; }
+  .orders-table-scroll table { min-width: 640px; }
+  .orders-table-scroll th, .orders-table-scroll td { padding: 14px 16px; }
+  .orders-table-scroll th:first-child, .orders-table-scroll td:first-child { position: sticky; left: 0; z-index: 1; min-width: 120px; max-width: 152px; white-space: normal; overflow-wrap: anywhere; background: var(--surface, #fff); box-shadow: 3px 0 0 var(--border, #dce3ec); }
+  .orders-table-scroll th:first-child { background: var(--surface-raised, #f0f3f7); z-index: 2; }
+  .orders-table-scroll td:last-child button { min-height: 44px; }
+}
