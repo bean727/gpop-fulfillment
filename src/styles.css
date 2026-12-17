@@ -2411,13 +2411,3 @@ html { scrollbar-gutter: stable; }
   .orders-table-scroll th:first-child { background: var(--surface-raised, #f0f3f7); z-index: 2; }
   .orders-table-scroll td:last-child button { min-height: 44px; }
 }
-
-.catalog-manager { margin-top: 20px; }
-.catalog-manager-list { max-height: 65dvh; overflow-y: auto; margin-top: 16px; }
-.catalog-manager-item { padding: 14px 4px; border-top: 1px solid var(--border); }
-.catalog-manager-item label { display: flex; align-items: center; gap: 8px; }
-.catalog-manager-item input { flex: 0 0 20px; width: 20px; height: 20px; }
-.catalog-manager-item small { display: block; margin: 8px 0; }
-.catalog-manager-item details { margin-top: 10px; overflow-wrap: anywhere; }
-.catalog-manager-item summary { cursor: pointer; }
-.catalog-merge-confirm { padding: 16px; margin-top: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-raised); }

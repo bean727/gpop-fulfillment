@@ -3,7 +3,6 @@ import { usePageScrollLock } from "./pageScroll";
 import { db } from "./api";
 import { matchedLabelFiles } from "./labelBridge";
 import { useTheme } from "./Theme";
-import CatalogManager from "./CatalogManager";
 import SubmittedLabels from "./SubmittedLabels";
 import type { LabelImportResult, SubmittedLabelFile } from "./SubmittedLabels";
 import type { Row } from "./domain";
@@ -55,6 +54,10 @@ export default function DepopTools({
   namesRef.current = names;
   const renameRef = useRef(onCatalogRename);
   renameRef.current = onCatalogRename;
+  const mergeRef = useRef(onCatalogMerge);
+  mergeRef.current = onCatalogMerge;
+  const mergeReadyRef = useRef(false);
+  mergeReadyRef.current = products.some(p=>Object.hasOwn(p,"merged_into"));
   const aliasesRef = useRef(catalogAliases(products, catalogCodes));
   aliasesRef.current = catalogAliases(products, catalogCodes);
   const sendCatalog = () =>
@@ -63,6 +66,7 @@ export default function DepopTools({
         type: "gpop:catalog",
         names: namesRef.current,
         aliases: aliasesRef.current,
+        mergeReady: mergeReadyRef.current,
         editable: !seller && Object.keys(namesRef.current).length > 0,
       },
       "*",
@@ -271,10 +275,13 @@ export default function DepopTools({
           }
         })();
       }
-      if (message?.type === "gpop:manage-items" && !seller)
-        document
-          .getElementById("catalog-manager")
-          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      if(message?.type === "gpop:merge-items" && typeof message.id === "string") {
+        void (async()=>{try {
+          if(seller || !Array.isArray(message.codes) || message.codes.length<2 || message.codes.length>50 || message.codes.some((c:unknown)=>typeof c!=="string" || !Object.hasOwn(namesRef.current,c as string))) throw Error("Choose valid items to merge.");
+          await mergeRef.current(message.codes);
+          frame.current?.contentWindow?.postMessage({type:"gpop:merge-result",id:message.id},"*");
+        } catch(e){frame.current?.contentWindow?.postMessage({type:"gpop:merge-result",id:message.id,error:(e as Error).message},"*");}})();
+      }
       if (
         message?.type === "gpop:catalog-edit" &&
         typeof message.id === "string"
@@ -440,13 +447,6 @@ export default function DepopTools({
           }}
         />
       </div>
-      {!seller && (
-        <CatalogManager
-          products={products}
-          codes={catalogCodes}
-          onMerge={onCatalogMerge}
-        />
-      )}
     </section>
   );
 }
