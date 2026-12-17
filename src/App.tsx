@@ -258,7 +258,7 @@ export default function App() {
   dataRef.current = data;
   const profile = data.profiles?.find((p) => p.id === session?.user.id),
     admin = profile?.role === "admin";
-  const rows = (t: string) => data[t] || [];
+  const rows = (t: string) => (data[t] || []).filter((row) => t !== "products" || !row.merged_into);
   const reload = async () => {
     if (!db) return;
     const version = ++loadVersion.current;
@@ -2924,7 +2924,12 @@ export default function App() {
           )}
           {toolsOpened && (
             <div hidden={page !== "Depop Tools"}>
-              <DepopTools active={page === "Depop Tools"} onOrdersCompleted={reload} items={rows("fulfillment_items")} variants={rows("product_variants")} products={rows("products")} catalogCodes={rows("product_catalog_codes")} onCatalogRename={async (changes) => {
+              <DepopTools active={page === "Depop Tools"} onOrdersCompleted={reload} items={rows("fulfillment_items")} variants={rows("product_variants")} products={rows("products")} catalogCodes={rows("product_catalog_codes")} onCatalogMerge={async (codes) => {
+                const {error} = await db!.rpc("merge_catalog_products", {codes});
+                if(error) throw error;
+                await reload();
+                setNotice("Items merged across GPOP. Previous codes remain searchable aliases.");
+              }} onCatalogRename={async (changes) => {
                 const { data: saved, error } = await db!.rpc("rename_catalog_products", { changes });
                 if (error) throw error;
                 setData((current) => ({ ...current, products: (current.products || []).map((product) => {

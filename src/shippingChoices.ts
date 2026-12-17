@@ -19,7 +19,7 @@ export function shippingChoices(
     .flatMap((p) => {
       const prefix = (byProduct.get(p.id) || [])
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-        .join(" / ");
+        .slice(0, 1).join("");
       const variantsForProduct = variants.filter((v) => v.product_id === p.id);
       const options = variantsForProduct.length
         ? variantsForProduct
@@ -33,8 +33,9 @@ export function shippingChoices(
             : 100000
           : balances.find((b) => b.variant_id === v?.id)?.available || 0;
         if (!uncredited && available < 1) return [];
-        const name = `${prefix ? prefix + " · " : ""}${p.name}${v?.name && v.name !== "Default" ? " · " + v.name : ""}`;
-        if (!`${name} ${v?.sku || ""}`.toLowerCase().includes(query)) return [];
+        const variantLabel = v?.name && v.name !== "Default" ? v.name : variantsForProduct.length > 1 ? v?.sku : "";
+        const name = `${prefix ? prefix + " · " : ""}${p.name}${variantLabel ? " \u00b7 " + variantLabel : ""}`;
+        if (!`${name} ${(byProduct.get(p.id) || []).join(" ")} ${v?.sku || ""}`.toLowerCase().includes(query)) return [];
         return [{ id: v?.id || p.id, name, available, stockTracked: !!v }];
       });
     })

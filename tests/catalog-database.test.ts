@@ -1,6 +1,9 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { beforeAll, afterAll, expect, it } from "vitest";
+import { shippingChoices } from "../src/shippingChoices";
+import { submittedOrderItems } from "../src/submittedOrderItems";
+import { catalogNames } from "../src/catalog";
 let pg: PGlite;
 const admin = "10000000-0000-0000-0000-000000000001";
 const seller = "10000000-0000-0000-0000-000000000002";
@@ -199,4 +202,130 @@ it("can rerun the import while preserving edits and existing product identities"
       ])
     ).rows[0].name,
   ).toBe("Sildig");
+});
+
+it("merges duplicate product identities into the lowest code while preserving variant IDs and balances", async () => {
+  await pg.exec(
+    "alter table public.fulfillment_items add column if not exists product_id uuid references public.products",
+  );
+  await pg.exec(
+    readFileSync(
+      new URL(
+        "../supabase/migrations/202612170001_catalog_merge.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  const mapping = (
+    await pg.query<any>(
+      "select code,product_id from public.product_catalog_codes where code in ('B1','B13') order by code",
+    )
+  ).rows;
+  const first = mapping.find((r: any) => r.code === "B1").product_id,
+    second = mapping.find((r: any) => r.code === "B13").product_id;
+  const variant = (
+    await pg.query<any>(
+      "insert into public.product_variants(product_id,sku,stock,committed,wholesale_cents,resale_cents) values($1,'MERGE-TEST',20,3,499,999) returning id",
+      [second],
+    )
+  ).rows[0].id;
+  await pg.query(
+    "insert into public.credit_balances(seller_id,variant_id,issued,available) values($1,$2,3,3)",
+    [seller, variant],
+  );
+  await identity(seller);
+  await expect(
+    pg.query("select public.merge_catalog_products(array['B13','B1'])"),
+  ).rejects.toThrow("Administrator");
+  await identity(admin);
+  const result = (
+    await pg.query<any>(
+      "select public.merge_catalog_products(array['B13','B1']) result",
+    )
+  ).rows[0].result;
+  expect(result).toEqual({ code: "B1", product_id: first });
+  expect(
+    (
+      await pg.query<any>(
+        "select product_id,stock,committed from public.product_variants where id=$1",
+        [variant],
+      )
+    ).rows[0],
+  ).toEqual({ product_id: first, stock: 20, committed: 3 });
+  expect(
+    (
+      await pg.query<any>(
+        "select issued,available from public.credit_balances where variant_id=$1",
+        [variant],
+      )
+    ).rows[0],
+  ).toEqual({ issued: 3, available: 3 });
+  expect(
+    (
+      await pg.query<any>(
+        "select merged_into,archived from public.products where id=$1",
+        [second],
+      )
+    ).rows[0],
+  ).toEqual({ merged_into: first, archived: true });
+  await rename([
+    {
+      code: "B13",
+      name: "Shared bracelet",
+      expected_name: (
+        await pg.query<any>("select name from public.products where id=$1", [
+          first,
+        ])
+      ).rows[0].name,
+    },
+  ]);
+  const names = (
+    await pg.query<any>(
+      "select p.name from public.product_catalog_codes c join public.products p on p.id=c.product_id where c.code in ('B1','B13')",
+    )
+  ).rows;
+  expect(names.map((r: any) => r.name)).toEqual([
+    "Shared bracelet",
+    "Shared bracelet",
+  ]);
+  const products = (
+    await pg.query<any>(
+      "select * from public.products where merged_into is null",
+    )
+  ).rows;
+  const variants = (
+    await pg.query<any>("select * from public.product_variants")
+  ).rows;
+  const codes = (
+    await pg.query<any>("select * from public.product_catalog_codes")
+  ).rows;
+  expect(catalogNames(products, codes).B13).toBe("Shared bracelet");
+  expect(
+    shippingChoices(products, variants, [], codes, true, "B13")[0].name,
+  ).toBe("B1 \u00b7 Shared bracelet");
+  expect(
+    submittedOrderItems(
+      "order",
+      [
+        {
+          id: "line",
+          request_id: "order",
+          product_id: first,
+          variant_id: variant,
+          quantity: 1,
+        },
+      ],
+      products,
+      variants,
+      codes,
+    )[0],
+  ).toMatchObject({ name: "Shared bracelet", code: "B1" });
+
+  await expect(
+    pg.query("select public.merge_catalog_products(array['B1','NO999'])"),
+  ).rejects.toThrow("Unknown");
+  await expect(
+    pg.query("select public.merge_catalog_products(array['B1','B13'])"),
+  ).rejects.toThrow("already");
 });

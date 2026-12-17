@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { catalogNames, catalogNameChanges } from "../src/catalog";
+import {
+  catalogNames,
+  catalogNameChanges,
+  catalogAliases,
+} from "../src/catalog";
 it("uses the same stored name for all catalog codes linked to a product", () => {
   expect(
     catalogNames(
@@ -29,4 +33,16 @@ it("rejects unknown codes, empty names, missing expected names, and overly long 
   expect(() =>
     catalogNameChanges({ W2: "New" }, {}, { W2: "Original" }),
   ).toThrow();
+});
+
+it("resolves merged codes naturally so B1 wins over B13", () => {
+  expect(
+    catalogAliases(
+      [{ id: "one" }],
+      [
+        { code: "B13", product_id: "one" },
+        { code: "B1", product_id: "one" },
+      ],
+    ),
+  ).toEqual({ B13: "B1", B1: "B1" });
 });

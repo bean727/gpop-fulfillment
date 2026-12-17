@@ -51,3 +51,19 @@ export function catalogNameChanges(
     return { code, name, expected_name: previous };
   });
 }
+
+// All historical codes resolve to the naturally lowest code of the shared item.
+export function catalogAliases(
+  products: Row[],
+  codes: Row[],
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const p of products) {
+    const group = codes
+      .filter((c) => c.product_id === p.id)
+      .map((c) => c.code)
+      .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+    for (const code of group) result[code] = group[0];
+  }
+  return result;
+}

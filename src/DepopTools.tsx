@@ -3,10 +3,11 @@ import { usePageScrollLock } from "./pageScroll";
 import { db } from "./api";
 import { matchedLabelFiles } from "./labelBridge";
 import { useTheme } from "./Theme";
+import CatalogManager from "./CatalogManager";
 import SubmittedLabels from "./SubmittedLabels";
 import type { LabelImportResult, SubmittedLabelFile } from "./SubmittedLabels";
 import type { Row } from "./domain";
-import { catalogNames, catalogNameChanges } from "./catalog";
+import { catalogNames, catalogNameChanges, catalogAliases } from "./catalog";
 import type { CatalogNameChange } from "./catalog";
 
 export default function DepopTools({
@@ -22,6 +23,7 @@ export default function DepopTools({
   catalogCodes,
   onCatalogRename,
   onOrdersCompleted,
+  onCatalogMerge,
 }: {
   seller: boolean;
   active: boolean;
@@ -34,6 +36,7 @@ export default function DepopTools({
   variants: Row[];
   catalogCodes: Row[];
   onOrdersCompleted: () => Promise<void>;
+  onCatalogMerge: (codes: string[]) => Promise<void>;
   onCatalogRename: (
     changes: CatalogNameChange[],
   ) => Promise<Record<string, string>>;
@@ -52,11 +55,14 @@ export default function DepopTools({
   namesRef.current = names;
   const renameRef = useRef(onCatalogRename);
   renameRef.current = onCatalogRename;
+  const aliasesRef = useRef(catalogAliases(products, catalogCodes));
+  aliasesRef.current = catalogAliases(products, catalogCodes);
   const sendCatalog = () =>
     frame.current?.contentWindow?.postMessage(
       {
         type: "gpop:catalog",
         names: namesRef.current,
+        aliases: aliasesRef.current,
         editable: !seller && Object.keys(namesRef.current).length > 0,
       },
       "*",
@@ -265,6 +271,10 @@ export default function DepopTools({
           }
         })();
       }
+      if (message?.type === "gpop:manage-items" && !seller)
+        document
+          .getElementById("catalog-manager")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
       if (
         message?.type === "gpop:catalog-edit" &&
         typeof message.id === "string"
@@ -430,6 +440,13 @@ export default function DepopTools({
           }}
         />
       </div>
+      {!seller && (
+        <CatalogManager
+          products={products}
+          codes={catalogCodes}
+          onMerge={onCatalogMerge}
+        />
+      )}
     </section>
   );
 }
