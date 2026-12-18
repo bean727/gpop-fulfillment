@@ -32,6 +32,8 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import NavigationSettings,{useNavBookmarks} from "./NavigationSettings";
+import {shortNavLabel} from "./navBookmarks";
 import {createRefreshQueue} from "./refreshQueue";
 import {useSidebarSwipe} from "./sidebarSwipe";
 import { usePageScrollLock } from "./pageScroll";
@@ -266,6 +268,9 @@ export default function App() {
   dataRef.current = data;
   const profile = data.profiles?.find((p) => p.id === session?.user.id),
     admin = profile?.role === "admin";
+  const nav=admin?adminNav:sellerNav;
+  const defaultBookmarks=admin?["Overview","Inventory","Sellers","Fulfillment"]:["Dashboard","Browse Products","My Credits","My Orders"];
+  const {bookmarks,setBookmarks}=useNavBookmarks(session?.user.id||"signed-out",admin?"admin":"seller",nav.map(([route])=>route),defaultBookmarks);
   const rows = (t: string) => (data[t] || []).filter((row) => t !== "products" || !row.merged_into);
   const refreshQueue=useRef<{account:string|null;run:(fresh?:boolean)=>Promise<void>}|null>(null);
   const reloadNow = async () => {
@@ -2434,6 +2439,7 @@ export default function App() {
       <div className="settings-grid">
         <AppearanceSettings />
         <InstallSettings />
+        <NavigationSettings pages={nav.map(([route])=>route)} value={bookmarks} defaults={defaultBookmarks} onChange={setBookmarks}/>
         {!admin && <ShortcutSharing key={session?.user.id} />}
         {import.meta.env.DEV && admin && <LabelStorageCheck />}
         <section className="panel padded">
@@ -2697,20 +2703,7 @@ export default function App() {
         </div>
       </div>
     );
-  const nav = admin ? adminNav : sellerNav;
-  const mobileTabs = admin
-    ? [
-        ["Overview", "Home", LayoutDashboard],
-        ["Inventory", "Stock", Box],
-        ["Sellers", "Sellers", Users],
-        ["Fulfillment", "Fulfillment", Truck],
-      ] as const
-    : [
-        ["Dashboard", "Home", LayoutDashboard],
-        ["Browse Products", "Catalog", ShoppingBag],
-        ["My Credits", "Credits", Coins],
-        ["My Orders", "Orders", Truck],
-      ] as const;
+  const mobileTabs=bookmarks.flatMap(route=>{const entry=nav.find(([name])=>name===route);return entry?[[entry[0],shortNavLabel(entry[0]),entry[1]] as const]:[];});
   const descriptions: Record<string, string> = {
     Dashboard: "Everything you need to keep your business moving.",
     Overview: "A clear view of your private marketplace.",
@@ -2835,7 +2828,7 @@ export default function App() {
             </button>
           </div>
         </header>
-        <nav className="mobile-tabs" aria-label="Quick navigation">
+        <nav className="mobile-tabs" aria-label="Quick navigation" style={{gridTemplateColumns:`repeat(${mobileTabs.length}, minmax(0, 1fr))`}}>
           {mobileTabs.map(([route, label, Icon]) => (
             <button
               key={route}

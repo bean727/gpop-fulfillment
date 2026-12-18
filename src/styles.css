@@ -2487,3 +2487,19 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .tools-loading { display:flex; align-items:center; gap:10px; padding:18px; color:var(--muted); border:1px solid var(--border); border-radius:12px; background:var(--surface); }
 .tools-loading .spinner { margin:0; }
 @media(max-width:760px){.topbar-right:has(.refresh-status) .beta-pill {display:none}.refresh-status > span:last-child {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
+
+.bookmark-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid var(--border); }
+.bookmark-row > span { display:flex; align-items:center; gap:12px; min-width:0; overflow-wrap:anywhere; }
+.bookmark-row b { color:var(--accent-text); font-size:13px; }
+.bookmark-row > div { display:flex; gap:8px; flex-shrink:0; }
+.bookmark-row button { width:44px; min-width:44px; min-height:44px; justify-content:center; }
+.bookmark-choices { border:0; padding:0; margin:20px 0; display:grid; gap:4px; }
+.bookmark-choices legend { font-weight:600; margin-bottom:8px; }
+.bookmark-choices label { min-height:44px; display:flex; align-items:center; gap:12px; cursor:pointer; }
+.bookmark-choices input { width:22px; height:22px; flex:0 0 22px; accent-color:#c62828; }
+@media(max-width:760px){
+ .mobile-tabs > button { height:64px; min-height:64px; gap:3px; padding:5px 2px; }
+ .mobile-tab-label { display:flex; align-items:center; justify-content:center; min-height:26px; line-height:1.15; }
+ .main-wrap { padding-bottom:calc(74px + env(safe-area-inset-bottom)); }
+ .fulfillment-form .form-actions { bottom:calc(73px + env(safe-area-inset-bottom)); }
+}
