@@ -1,3 +1,4 @@
+import { createAuthPersistence, browserStore } from "./authPersistence";
 import { createClient } from "@supabase/supabase-js";
 const url = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -7,7 +8,24 @@ export const needsPasswordFlow = ["invite", "recovery"].includes(
 export const configured = !!url && !!key && !url.includes("YOUR_PROJECT");
 export const invitationFunction =
   import.meta.env.VITE_INVITATION_FUNCTION || "invite-seller";
-export const db = configured ? createClient(url, key) : null;
+const authKey = configured
+  ? `sb-${new URL(url).hostname.split(".")[0]}-auth-token`
+  : "gpop-unconfigured-auth";
+export const authPersistence = createAuthPersistence(
+  browserStore("localStorage"),
+  browserStore("sessionStorage"),
+  authKey,
+);
+export const db = configured
+  ? createClient(url, key, {
+      auth: {
+        storage: authPersistence.storage,
+        storageKey: authKey,
+        persistSession: true,
+        autoRefreshToken: true,
+      },
+    })
+  : null;
 export async function command(
   action: string,
   payload: Record<string, unknown> = {},

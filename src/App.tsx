@@ -32,7 +32,10 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import {useSidebarSwipe} from "./sidebarSwipe";
 import { usePageScrollLock } from "./pageScroll";
+import {authPersistence} from "./api";
+import {InstallSettings, useOnline} from "./AppComfort";
 import ShortcutSharing from "./ShortcutSharing";
 import SharedLabelReceiver from "./SharedLabelReceiver";
 import ShippingLabelEditor from "./ShippingLabelEditor";
@@ -436,6 +439,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKey);
   }, [mobile]);
   usePageScrollLock(mobile);
+  useSidebarSwipe(mobile,setMobile);
   useEffect(()=>{const query=matchMedia('(max-width: 760px)');const resize=()=>{if(!query.matches)setMobile(false);};query.addEventListener('change',resize);return()=>query.removeEventListener('change',resize);},[]);
   useEffect(()=>{window.scrollTo({top:0,left:0,behavior:'instant'});},[page]);
   const closeNavigation = () => {
@@ -2435,6 +2439,7 @@ export default function App() {
     content = (
       <div className="settings-grid">
         <AppearanceSettings />
+        <InstallSettings />
         {!admin && <ShortcutSharing key={session?.user.id} />}
         {import.meta.env.DEV && admin && <LabelStorageCheck />}
         <section className="panel padded">
@@ -2842,8 +2847,8 @@ export default function App() {
               aria-current={page === route ? "page" : undefined}
               onClick={() => navigate(route)}
             >
-              <Icon size={21} />
-              {label}
+              <Icon size={21} aria-hidden="true" />
+              <span className="mobile-tab-label">{label}</span>
             </button>
           ))}
         </nav>
@@ -3075,6 +3080,9 @@ function FulfillmentForm({
   productName: (id: string) => string;
   onSubmit: (p: Row) => Promise<void>;
 }) {
+  const online=useOnline();
+  const headingRef=useRef<HTMLHeadingElement>(null), errorRef=useRef<HTMLParagraphElement>(null);
+  const previousStep=useRef(1);
   const [step, setStep] = useState(1),
     [vid, setVid] = useState(""),
     [itemSearch, setItemSearch] = useState(""),
@@ -3088,6 +3096,8 @@ function FulfillmentForm({
     [error, setError] = useState(""),
     [saving, setSaving] = useState(false),
     [previews, setPreviews] = useState<string[]>([]);
+  useEffect(()=>{if(previousStep.current!==step){previousStep.current=step;headingRef.current?.focus({preventScroll:true});headingRef.current?.scrollIntoView({block:"start",behavior:"instant"});}},[step]);
+  useEffect(()=>{if(error){errorRef.current?.focus({preventScroll:true});errorRef.current?.scrollIntoView({block:"nearest",behavior:"instant"});}},[error]);
   useEffect(() => { onSavingChange(saving); return () => onSavingChange(false); }, [saving, onSavingChange]);
   const key = useRef(crypto.randomUUID()),
     paths = useRef<Row[]>([]);
@@ -3143,6 +3153,7 @@ function FulfillmentForm({
   };
   const submit = async () => {
     if (saving) return;
+    if(!online){setError("Reconnect to the internet before submitting. Your current selections are still here.");return;}
     if (!selectionValid || !positiveInteger(quantity) || quantity > available || !bundleValid(true) || !files.length) {
       setError("Review the selected product, permission, quantity, and labels before submitting.");
       return;
@@ -3204,7 +3215,7 @@ function FulfillmentForm({
       </div>
       <div className="wizard-body">
         <span className="eyebrow">STEP {step} OF 5</span>
-        <h2>
+        <h2 ref={headingRef} tabIndex={-1}>
           {
             [
               "Choose the product you sold",
@@ -3263,7 +3274,7 @@ function FulfillmentForm({
                 }}
               />
             </Field>
-            {bundleItems.map((item,index)=>{const choice=bundleChoices.find(c=>c.id===item.vid);return <Field key={item.key} label={`Item ${index+2}: ${choice?.name} (${choice?.available || 0} available)`}><input type="number" min="1" max={choice?.available||0} value={item.quantity} onChange={e=>updateBundle(item.key,{quantity:Number(e.target.value)})} /></Field>;})}
+            {bundleItems.map((item,index)=>{const choice=bundleChoices.find(c=>c.id===item.vid);return <Field key={item.key} label={`Item ${index+2}: ${choice?.name} (${uncredited && !choice?.stockTracked ? "stock not tracked" : `${choice?.available || 0} available`})`}><input type="number" min="1" max={choice?.available||0} value={item.quantity} onChange={e=>updateBundle(item.key,{quantity:Number(e.target.value)})} /></Field>;})}
             <p className="muted">
               {uncredited ? "Credits stay unchanged. Tracked stock is reserved until this request is shipped or canceled." : "One credit covers one unit of this specific product."}
             </p>
@@ -3369,7 +3380,7 @@ function FulfillmentForm({
           </>
         )}
         {error && (
-          <p className="form-error" role="alert">
+          <p ref={errorRef} className="form-error" role="alert" tabIndex={-1}>
             {error}
           </p>
         )}
@@ -3390,7 +3401,7 @@ function FulfillmentForm({
           ) : (
             <button
               className="primary"
-              disabled={saving}
+              disabled={saving || !online}
               onClick={() => void submit()}
             >
               {saving ? "Submitting…" : "Submit fulfillment request"}
@@ -3410,6 +3421,7 @@ function Auth({
   error: string;
 }) {
   const [email, setEmail] = useState("");
+  const [remember,setRemember]=useState(()=>authPersistence.remembered());
   const [reset, setReset] = useState(false),
     [sent, setSent] = useState(false),
     [busy, setBusy] = useState(false);
@@ -3419,6 +3431,7 @@ function Auth({
     onError("");
     const f = new FormData(e.currentTarget);
     try {
+      if(!reset)authPersistence.choose(remember);
       const result = reset
         ? await db!.auth.resetPasswordForEmail(f.get("email") as string, {
             redirectTo: location.origin + location.pathname,
@@ -3479,6 +3492,7 @@ function Auth({
               />
             </Field>
           )}
+          {!reset && <label className="remember-signin"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)} /><span>Keep me signed in<small>Remember this account after you close the browser.</small></span></label>}
           <button className="primary full" disabled={busy}>
             {busy ? "Please wait…" : reset ? "Send reset link" : "Sign in"}
             <ArrowRight size={16} />

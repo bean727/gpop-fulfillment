@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { importLabelQueue } from "./labelQueue";
+import { useOnline } from "./AppComfort";
 import { db } from "./api";
 import { submittedOrderItems } from "./submittedOrderItems";
 import type { SubmittedOrderItem } from "./submittedOrderItems";
@@ -92,12 +94,23 @@ export default function SubmittedLabels({
   importedIds: ReadonlySet<string>;
   onImport: (files: SubmittedLabelFile[]) => Promise<LabelImportResult>;
 }) {
+  const online = useOnline();
+  const stopRequested = useRef(false);
+  useEffect(
+    () => () => {
+      stopRequested.current = true;
+    },
+    [],
+  );
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [stopping, setStopping] = useState(false);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [includeClosed, setIncludeClosed] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [issues,setIssues]=useState<string[]>([]);
   const visible = submittedLabels(
     labels,
     orders,
@@ -116,47 +129,49 @@ export default function SubmittedLabels({
     (label) => selected.has(label.id) && !importedIds.has(label.id),
   );
   const importSelected = async () => {
-    if (busy || !chosen.length || !ready || !db) return;
+    if (busy || !chosen.length || !ready || !db || !online) return;
     setBusy(true);
     setMessage("");
+    setIssues([]);
     try {
-      const files: SubmittedLabelFile[] = [];
-      const prepared = chosen.map((label) => ({
-        label,
-        orderItems: submittedOrderItems(
-          label.request_id,
-          items,
-          products,
-          variants,
-          catalogCodes,
-        ),
-      }));
-      for (const { label, orderItems } of prepared) {
-        const { data, error } = await db.storage
-          .from("shipping-labels")
-          .download(label.path);
-        if (error) throw new Error(`${label.name}: ${error.message}`);
-        const buffer = await data.arrayBuffer();
-        const format = submittedLabelType(buffer);
-        const base = String(label.name || "label").replace(/\.[^.]+$/, "");
-        const name =
-          `${label.order.reference || "order"}-${base}.${format.extension}`.replace(
-            /[/\\]/g,
-            "_",
+      stopRequested.current = false;
+      setStopping(false);
+      setProgress({ done: 0, total: chosen.length });
+      const result = await importLabelQueue(chosen, {
+        shouldStop: () => stopRequested.current || !navigator.onLine,
+        progress: (done, total) => setProgress({ done, total }),
+        prepare: async (label) => {
+          const orderItems = submittedOrderItems(
+            label.request_id,
+            items,
+            products,
+            variants,
+            catalogCodes,
           );
-        files.push({
-          id: label.id,
-          name,
-          type: format.type,
-          buffer,
-          items: orderItems,
-        });
-      }
-      const result = await onImport(files);
+          const { data, error } = await db!.storage
+            .from("shipping-labels")
+            .download(label.path);
+          if (error) throw new Error(`${label.name}: ${error.message}`);
+          const buffer = await data.arrayBuffer(),
+            format = submittedLabelType(buffer);
+          const base = String(label.name || "label").replace(/\.[^.]+$/, "");
+          return {
+            id: label.id,
+            name: `${label.order.reference || "order"}-${base}.${format.extension}`.replace(
+              /[/\\]/g,
+              "_",
+            ),
+            type: format.type,
+            buffer,
+            items: orderItems,
+          };
+        },
+        importBatch: onImport,
+      });
+      setIssues(result.issues);
       setMessage(
-        `${result.added} label page(s) imported. ${result.issues.slice(0, 2).join(" ")}`,
+        `${result.added} label page(s) imported. ${result.stopped ? "Queue stopped. Remaining labels stay selected." : "Queue finished."} ${result.issues.slice(0, 3).join(" ")}`,
       );
-      setSelected(new Set());
     } catch (failure) {
       setMessage(
         failure instanceof Error
@@ -182,6 +197,7 @@ export default function SubmittedLabels({
           className="secondary"
           aria-expanded={open}
           aria-controls="submitted-label-picker"
+          disabled={busy}
           onClick={() => setOpen(!open)}
         >
           {open ? "Hide submitted labels" : "Import submitted labels"}
@@ -221,17 +237,69 @@ export default function SubmittedLabels({
             imported. Clearing the matcher or reloading this page resets import
             status.
           </p>
+          <div className="submitted-label-selection">
+            <button
+              type="button"
+              className="secondary"
+              disabled={
+                busy || !visible.some((label) => !importedIds.has(label.id))
+              }
+              onClick={() =>
+                setSelected(
+                  (current) =>
+                    new Set([
+                      ...current,
+                      ...visible
+                        .filter((label) => !importedIds.has(label.id))
+                        .map((label) => label.id),
+                    ]),
+                )
+              }
+            >
+              Select all matching labels
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy || !selected.size}
+              onClick={() => setSelected(new Set())}
+            >
+              Clear selection
+            </button>
+          </div>
+          {busy && (
+            <div className="label-queue-progress" role="status">
+              <progress
+                max={progress.total || 1}
+                value={progress.done}
+                aria-label="Bulk label import progress"
+              />
+              <span>
+                {progress.done} of {progress.total} labels processed.{" "}
+                {stopping
+                  ? "Stopping after the current batch."
+                  : "Importing automatically in groups of up to 10."}
+              </span>
+              <button
+                type="button"
+                className="secondary"
+                disabled={stopping}
+                onClick={() => {
+                  stopRequested.current = true;
+                  setStopping(true);
+                }}
+              >
+                Stop after current batch
+              </button>
+            </div>
+          )}
           <div className="submitted-label-list">
             {visible.map((label) => (
               <label key={label.id} className="submitted-label-option">
                 <input
                   type="checkbox"
                   checked={selected.has(label.id) && !importedIds.has(label.id)}
-                  disabled={
-                    busy ||
-                    importedIds.has(label.id) ||
-                    (!selected.has(label.id) && chosen.length >= 10)
-                  }
+                  disabled={busy || importedIds.has(label.id)}
                   onChange={() =>
                     setSelected((current) => {
                       const next = new Set(current);
@@ -272,18 +340,20 @@ export default function SubmittedLabels({
           </div>
           <div className="form-actions">
             <p className="muted">
-              {chosen.length} selected · Up to 10 labels per import
+              {chosen.length} selected · Large selections import automatically
+              in batches
             </p>
             <button
               type="button"
               className="primary"
-              disabled={busy || !ready || !db || !chosen.length}
+              disabled={busy || !ready || !db || !chosen.length || !online}
               onClick={() => void importSelected()}
             >
               {busy ? "Importing labels…" : "Import selected labels"}
             </button>
           </div>
           {!ready && <p className="muted">Waiting for the matcher to load…</p>}
+          {!!issues.length && <details className="label-import-issues"><summary>{issues.length} import issue(s) - review failed labels</summary><ul>{issues.map((issue,index)=><li key={index}>{issue}</li>)}</ul></details>}
           {message && (
             <p className="info" role="status">
               {message}
