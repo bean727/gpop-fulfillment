@@ -1,0 +1,69 @@
+(function(root){
+ 'use strict';
+ function summarize(labels,canonical=code=>code,name=item=>item.name||item.desc||item.sku||'Unknown item'){
+  const sets=new Map();let packages=0,units=0;
+  for(const label of labels){
+   const contents=new Map();
+   for(const item of label.items||[]){
+    const code=item.catalogCode?canonical(item.catalogCode):'';
+    const display=code||name(item),key=code?'code:'+code:'name:'+display;
+    const quantity=item.workspaceItem&&Number.isSafeInteger(item.quantity)&&item.quantity>0?item.quantity:1;
+    const previous=contents.get(key);contents.set(key,{key,display,quantity:(previous?.quantity||0)+quantity});
+   }
+   const items=[...contents.values()].sort((a,b)=>a.key.localeCompare(b.key,'en',{numeric:true}));
+   if(!items.length)continue;
+   const key=JSON.stringify(items.map(i=>[i.key,i.quantity]));
+   const itemUnits=items.reduce((sum,i)=>sum+i.quantity,0);
+   if(!sets.has(key))sets.set(key,{key,text:items.map(i=>i.display+(i.quantity>1?' x'+i.quantity:'')).join(' + '),packages:0,units:0,items});
+   const group=sets.get(key);group.packages++;group.units+=itemUnits;packages++;units+=itemUnits;
+  }
+  return {packages,units,groups:[...sets.values()].sort((a,b)=>b.packages-a.packages||a.text.localeCompare(b.text,'en',{numeric:true}))};
+ }
+ async function append(doc,labels,lib,options={}){
+  const summary=summarize(labels,options.canonical,options.name);
+  const regular=await doc.embedFont(lib.StandardFonts.Helvetica),bold=await doc.embedFont(lib.StandardFonts.HelveticaBold),black=lib.rgb(0,0,0);
+  const reportPages=[];let page,y,column=0;
+  const width=(text,font,size)=>{try{return font.widthOfTextAtSize(text,size);}catch{const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=size+'px Arial,sans-serif';return ctx.measureText(text).width;}};
+  async function text(value,x,y,size=9,font=regular){
+   try{font.encodeText(value);page.drawText(value,{x,y,size,font,color:black});}
+   catch{const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),scale=3;canvas.width=Math.ceil(width(value,font,size)*scale)+6;canvas.height=Math.ceil(size*1.6*scale);ctx.font=(font===bold?'bold ':'')+(size*scale)+'px Arial,sans-serif';ctx.fillStyle='black';ctx.textBaseline='alphabetic';ctx.fillText(value,0,size*scale);const image=await doc.embedPng(canvas.toDataURL('image/png'));page.drawImage(image,{x,y:y-size*.6,width:canvas.width/scale,height:canvas.height/scale});}
+  }
+  const twoColumns=summary.groups.length>20 && summary.groups.every(group=>width(group.text,bold,9.5)<=88);
+  const line=(y,left=16,right=272)=>page.drawLine({start:{x:left,y},end:{x:right,y},thickness:.5,color:black});
+  async function newPage(){
+   page=doc.addPage([288,432]);reportPages.push(page);column=0;
+   await text('GPOP FULFILLMENT',16,414,8,bold);
+   await text('PACKING REPORT',16,397,14,bold);
+   await text(summary.packages+' labels  /  '+summary.groups.length+' unique sets  /  '+summary.units+' units',16,383,8);
+   await text('Based on the shipping labels in this export.',16,371,7);
+   line(362);await text('ITEM SET',16,350,8,bold);await text('LABELS',twoColumns?103:237,350,8,bold);if(twoColumns){await text('ITEM SET',150,350,8,bold);await text('LABELS',237,350,8,bold);}line(344);y=331;
+  }
+  async function nextArea(){if(twoColumns&&column===0){column=1;y=331;}else await newPage();}
+  function wrap(value){
+   const lines=[];let current='';
+   // Preserve arbitrarily long item names without overflowing the label.
+   for(const character of value){if(current&&width(current+character,bold,9.5)>(twoColumns?88:206)){lines.push(current.trim());current='';}current+=character;}
+   if(current.trim())lines.push(current.trim());return lines;
+  }
+  await newPage();
+  for(const group of summary.groups){
+   options.check?.();const lines=wrap(group.text);
+   const rowHeight=lines.length*11+3;
+   if(y-rowHeight<44 && rowHeight<=287)await nextArea();
+   for(let index=0;index<lines.length;index++){
+    if(y<48){await nextArea();await text('(set continued)',16+column*134,y,7);y-=12;}
+    await text(lines[index],16+column*134,y,9.5,bold);
+    if(index===0){const count=String(group.packages);await text(count,(twoColumns?(column?270:136):270)-width(count,bold,11),y,11,bold);}
+    y-=11;
+   }
+   y-=1;line(y+7,16+column*134,twoColumns?(column?272:138):272);y-=2;
+  }
+  for(const [index,current] of reportPages.entries()){
+   page=current;await text('REPORT ONLY - NOT A SHIPPING LABEL',16,20,6.5);
+   const count=(index+1)+'/'+reportPages.length;await text(count,272-width(count,regular,7),20,7);
+  }
+  return summary;
+ }
+ async function build(labels,lib,options){const doc=await lib.PDFDocument.create();doc.setTitle('GPOP packing report');doc.catalog.getOrCreateViewerPreferences().setPrintScaling(lib.PrintScaling.None);await append(doc,labels,lib,options);return doc.save();}
+ root.GPOPPackingReport={summarize,append,build};
+})(globalThis);

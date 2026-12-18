@@ -19,10 +19,18 @@ function exportContext(
   const built: string[][] = [];
   const sequence: string[] = [];
   const completed: string[][] = [];
+  const reports:string[][]=[];
+  const weekly:string[][]=[];
+  const reportFlags:boolean[]=[];
   const context = {
     operation: null,
     data: { labels, selected: new Set(selected), sales: [] },
+    saveWeeklySales:async(items:{id:string}[])=>{weekly.push(items.map(i=>i.id));},
     prefs: {},
+    canonicalCode:(code:string)=>code,
+    catalogName:(item:any)=>item.name,
+    ensure:()=>({}),
+    GPOPPackingReport:{build:async(items:{id:string}[])=>{reports.push(items.map(i=>i.id));return new TextEncoder().encode('%PDF-report');}},
     window: { confirm: () => true },
     download: () => {
       sequence.push("download");
@@ -39,7 +47,8 @@ function exportContext(
     working: () => {},
     updateIndividual: () => {},
     filename: (label: { id: string }) => label.id + ".pdf",
-    buildPDF: async (items: { id: string }[]) => {
+    buildPDF: async (items: { id: string }[], _settings?:unknown, _op?:unknown, includeReport=false) => {
+      reportFlags.push(includeReport);
       built.push(items.map((item) => item.id));
       return new TextEncoder().encode("%PDF-1.7\n" + items[0].id);
     },
@@ -55,6 +64,9 @@ function exportContext(
     status,
     sequence,
     completed,
+    reports,
+    weekly,
+    reportFlags,
   };
 }
 it("hands each confirmed package to fulfillment as its own PDF and skips unresolved labels", async () => {
@@ -138,4 +150,19 @@ it("does not complete orders when starting the PDF download fails", async () => 
   context.download = () => { throw Error("Download failed"); };
   await expect(context.exportLabels("combined")).rejects.toThrow("Download failed");
   expect(completed).toEqual([]);
+});
+
+it("standalone packing report uses selected ready labels and never completes orders",async()=>{
+ const {context,reports,sequence,completed}=exportContext([{id:'one',confirmed:true},{id:'two',confirmed:true},{id:'review',confirmed:false}],['two','review']);
+ await context.exportLabels('packing-report');expect(reports).toEqual([['two']]);expect(sequence).toEqual(['download']);expect(completed).toEqual([]);
+});
+it("combined and selected PDFs request a final report; fulfillment uploads remain label-only",async()=>{
+ const combined=exportContext([{id:'one',confirmed:true}]);await combined.context.exportLabels('combined');expect(combined.reportFlags).toEqual([true]);
+ const upload=exportContext([{id:'one',confirmed:true}]);await upload.context.exportLabels('fulfillment');expect(upload.reportFlags).toEqual([false]);
+});
+
+it("records weekly totals only for label exports, not the standalone report",async()=>{
+ const labels=[{id:'one',confirmed:true},{id:'review',confirmed:false}];
+ const batch=exportContext(labels);await batch.context.exportLabels('combined');expect(batch.weekly).toEqual([['one']]);
+ const report=exportContext(labels);await report.context.exportLabels('packing-report');expect(report.weekly).toEqual([]);expect(report.completed).toEqual([]);
 });

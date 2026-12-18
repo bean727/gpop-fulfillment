@@ -32,6 +32,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import WeeklyReports from "./WeeklyReports";
 import NavigationSettings,{useNavBookmarks} from "./NavigationSettings";
 import {shortNavLabel} from "./navBookmarks";
 import {createRefreshQueue} from "./refreshQueue";
@@ -98,6 +99,7 @@ const adminNav = [
   ["Credit Requests", Coins],
   ["Fulfillment", Truck],
   ["Activity Logs", History],
+  ["Reports", ClipboardList],
   ["Depop Tools", Package],
   ["Settings", Settings],
 ] as const;
@@ -2434,6 +2436,7 @@ export default function App() {
         )}
       </div>
     );
+  else if (page === "Reports" && admin) content=<WeeklyReports/>;
   else if (page === "Settings")
     content = (
       <div className="settings-grid">

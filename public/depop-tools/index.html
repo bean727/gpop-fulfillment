@@ -293,7 +293,7 @@ dialog{color:#f0f4ff;background:var(--panel);border:1px solid var(--line);border
     }
   }
 }
-</style><link rel="stylesheet" href="/label-crop.css"><script src="/label-crop.js"></script>
+</style><link rel="stylesheet" href="/label-crop.css"><script src="/label-crop.js"></script><script src="/packing-report.js"></script>
 <style>dialog{overscroll-behavior:contain}html{scrollbar-gutter:stable}</style></head>
 <body><main>
 
@@ -314,7 +314,7 @@ dialog{color:#f0f4ff;background:var(--panel);border:1px solid var(--line);border
 <form id="tracking-lookup" class="controls uploads"><label for="tracking-input">Depop tracking number</label><input id="tracking-input" type="search" placeholder="Paste the USPS tracking number" autocomplete="off" spellcheck="false"><button type="submit">Find label</button></form>
 <p id="tracking-result" class="notice" role="status"></p><div id="tracking-choices" class="controls" hidden></div>
 <div class="scroll"><table><thead><tr><th><input type="checkbox" id="select-all" aria-label="Select visible confirmed labels"></th><th><button data-sort="file">Label file</button></th><th><button data-sort="name">Recipient</button></th><th><button data-sort="item">Item</button></th><th><button data-sort="sku">SKU</button></th><th><button data-sort="score">Confidence</button></th><th><button data-sort="status">Status</button></th><th>Actions</th></tr></thead><tbody id="results"></tbody></table></div></section>
-<section class="export"><h2>Export</h2><div class="controls uploads"><button class="primary" id="send-fulfillment" data-export="fulfillment" hidden>Use confirmed labels in fulfillment</button><button data-export="combined">Download combined PDF</button><button data-export="zip">Download ZIP</button><button data-export="selected">Download selected PDF</button><button data-export="csv">Download CSV report</button><button data-export="print">Print confirmed labels</button></div><div class="row uploads"><label><input id="sort-shipping-frequency" type="checkbox"> Print most common items first</label></div><div class="row"><p id="selection"></p><button id="review-unresolved" type="button" hidden>Review unresolved</button><button id="retry-workspace-completion" type="button" hidden>Retry order completion</button></div><p>Use your original label paper size and print at Actual size or 100%.</p></section>
+<section class="export"><h2>Export</h2><div class="controls uploads"><button class="primary" id="send-fulfillment" data-export="fulfillment" hidden>Use confirmed labels in fulfillment</button><button data-export="combined">Download combined PDF</button><button data-export="zip">Download ZIP</button><button data-export="selected">Download selected PDF</button><button data-export="csv">Download CSV report</button><button data-export="packing-report">Download packing report PDF</button><button data-export="print">Print confirmed labels</button></div><div class="row uploads"><label><input id="sort-shipping-frequency" type="checkbox"> Print most common items first</label></div><div class="row"><p id="selection"></p><button id="review-unresolved" type="button" hidden>Review unresolved</button><button id="retry-weekly-report" type="button" hidden>Retry saving weekly totals</button><button id="retry-workspace-completion" type="button" hidden>Retry order completion</button></div><p>Use your original label paper size and print at Actual size or 100%. Combined PDFs and printouts end with a packing report. The report-only download uses selected labels, or all ready labels if none are selected.</p></section>
 </div>
 <section class="printer-panel" id="box-tool" role="tabpanel" aria-labelledby="box-tab" tabindex="0" hidden>
 <iframe id="box-printer" title="Box Label Printer" sandbox="allow-scripts allow-modals"></iframe>
@@ -2506,7 +2506,7 @@ async function appendLabel(doc,l,items,settings) {
   }
   return page;
 }
-async function buildPDF(labels,settings,op) {
+async function buildPDF(labels,settings,op,includeReport=false) {
   const lib=ensure('PDFLib','pdf-lib'), doc=await lib.PDFDocument.create();
   doc.setTitle('Depop shipping labels');
   doc.catalog.getOrCreateViewerPreferences().setPrintScaling(lib.PrintScaling.None);
@@ -2518,6 +2518,7 @@ async function buildPDF(labels,settings,op) {
     catch(error) { throw Error(l.source.name+' · page '+l.n+' — '+error.message); }
   }
   cancelled(op);
+  if(includeReport)await GPOPPackingReport.append(doc,labels,lib,{canonical:canonicalCode,name:catalogName,check:()=>cancelled(op)});
   const bytes=await doc.save();
   cancelled(op); return bytes;
 }
@@ -2768,7 +2769,7 @@ async function exportLabels(kind,single=null) {
     catch(error) { $('activity').textContent=error.message; }
     return;
   }
-  let labels=single?(canExport(single)?[single]:[]):data.labels.filter(l=>canExport(l) && (!['selected','fulfillment'].includes(kind) || (kind==='fulfillment' && !data.selected.size) || data.selected.has(l.id)));
+  let labels=single?(canExport(single)?[single]:[]):data.labels.filter(l=>canExport(l) && (kind==='selected'?data.selected.has(l.id):['fulfillment','packing-report'].includes(kind)?!data.selected.size||data.selected.has(l.id):true));
   if(kind==='fulfillment') labels=labels.filter(l=>!l.workspaceLabelId);
   if (!single && $('sort-shipping-frequency').checked) labels=sortLabelsByFrequency(labels);
   if (!labels.length) {
@@ -2793,6 +2794,10 @@ async function exportLabels(kind,single=null) {
   const settings={...prefs};
   await run(async op=>{
     try {
+      if(kind==='packing-report'){
+        const bytes=await GPOPPackingReport.build(labels,ensure('PDFLib','pdf-lib'),{canonical:canonicalCode,name:catalogName,check:()=>cancelled(op)});
+        cancelled(op);download(bytes,'gpop-packing-report.pdf','application/pdf');$('activity').textContent='Packing report downloaded. Fulfillment orders were left unchanged.';return;
+      }
       if (kind==='fulfillment') {
         const files=[];
         for (const label of labels) {
@@ -2827,10 +2832,11 @@ async function exportLabels(kind,single=null) {
         }
         cancelled(op);
         working('Assembling ZIP…');
+        zip.file('gpop-packing-report.pdf',await GPOPPackingReport.build(labels,ensure('PDFLib','pdf-lib'),{canonical:canonicalCode,name:catalogName,check:()=>cancelled(op)}));
         const blob=await zip.generateAsync({type:'blob'},()=>cancelled(op));
         cancelled(op); download(blob,'depop-shipping-labels.zip','application/zip');
       } else {
-        const bytes=await buildPDF(labels,settings,op);
+        const bytes=await buildPDF(labels,settings,op,!single);
         if (viewer) {
           if (viewer.closed) throw Error('The print tab was closed before the PDF was ready.');
           openPrint(viewer,bytes);
@@ -2839,6 +2845,7 @@ async function exportLabels(kind,single=null) {
       $('activity').textContent=viewer?'Print-ready PDF opened.':labels.length+' label(s) ready to download.';
       if (single) $('preview-message').textContent='Label ready to download.';
       if (!viewer) await completeWorkspaceDownload(labels);
+      await saveWeeklySales(labels);
     } catch (error) {
       if (viewer && !viewer.closed) viewer.close();
       if (single) $('preview-message').textContent=op.cancelled?'Export cancelled.':'Export failed. '+error.message;
@@ -3205,6 +3212,28 @@ window.addEventListener('message',event=>{
   if(event.data.error)pending.reject(Error(event.data.error));else pending.resolve(event.data);
 });
 $('retry-workspace-completion').onclick=()=>{if(!workspaceCompletionPending)void completeWorkspaceDownload(lastWorkspaceExport);};
+</script>
+
+
+<script>
+let weeklyReportPending=null,lastWeeklyLabels=[];
+async function saveWeeklySales(labels){
+ if(parent===window||new URLSearchParams(location.search).get('fulfillment')!=='0')return;
+ lastWeeklyLabels=labels;
+ try{
+  const entries=[];
+  for(const label of labels){
+   const group=GPOPPackingReport.summarize([label],canonicalCode,catalogName).groups[0];if(!group)continue;
+   const identity=label.info?.tracking?'tracking:'+String(label.info.tracking).replace(/[^a-z0-9]/gi,'').toUpperCase():label.workspaceLabelId?'workspace:'+label.workspaceLabelId:'source:'+label.source.key+':'+label.n;
+   const days=label.items.map(i=>calendarDay(i.date)).filter(day=>day!==null);
+   entries.push({key:await fingerprint(new TextEncoder().encode(identity)),workspace_label_id:label.workspaceLabelId||null,sale_day:days.length?new Date(Math.min(...days)*86400000).toISOString().slice(0,10):null,items:group.items.map(item=>({code:item.key.startsWith('code:')?item.display:'',name:(item.key.startsWith('code:')?catalogDisplayName(item.display):item.display)||item.display,quantity:item.quantity}))});
+  }
+  for(let offset=0;offset<entries.length;offset+=1000)await new Promise((resolve,reject)=>{const id=crypto.randomUUID(),timer=setTimeout(()=>{weeklyReportPending=null;reject(Error('Saving weekly totals timed out.'));},30000);weeklyReportPending={id,timer,resolve,reject};parent.postMessage({type:'gpop:weekly-sales',id,entries:entries.slice(offset,offset+1000)},'*');});
+  $('retry-weekly-report').hidden=true;$('activity').textContent+=' Weekly sales totals saved.';
+ }catch(e){$('retry-weekly-report').hidden=false;$('activity').textContent+=' Weekly totals need attention: '+e.message+' Use Retry saving weekly totals.';}
+}
+window.addEventListener('message',event=>{if(event.source!==parent||event.data?.type!=='gpop:weekly-sales-saved'||!weeklyReportPending||event.data.id!==weeklyReportPending.id)return;const pending=weeklyReportPending;weeklyReportPending=null;clearTimeout(pending.timer);if(event.data.error)pending.reject(Error(event.data.error));else pending.resolve();});
+$('retry-weekly-report').onclick=()=>{if(!weeklyReportPending)void saveWeeklySales(lastWeeklyLabels);};
 </script>
 
 </body></html>

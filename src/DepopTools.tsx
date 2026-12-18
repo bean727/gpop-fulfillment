@@ -182,6 +182,9 @@ export default function DepopTools({
       )
         return;
       const message = event.data;
+      if(message?.type==='gpop:weekly-sales' && typeof message.id==='string') {
+        void(async()=>{try{if(seller||!db)throw Error('Administrator access required');if(!Array.isArray(message.entries)||!message.entries.length||message.entries.length>1000)throw Error('Choose 1 to 1000 labels');const entries=await Promise.all(message.entries.map(async(entry:any)=>{if(typeof entry.key!=='string'||entry.key.length>200)throw Error('Invalid label identity');if(/^[a-f0-9]{64}$/.test(entry.key))return entry;const bytes=new TextEncoder().encode(entry.key);const key=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(v=>v.toString(16).padStart(2,'0')).join('');return {...entry,key};}));const {error}=await db.rpc('record_weekly_sales',{entries});if(error)throw error;window.dispatchEvent(new Event('gpop:weekly-sales-updated'));frame.current?.contentWindow?.postMessage({type:'gpop:weekly-sales-saved',id:message.id},'*');}catch(e){frame.current?.contentWindow?.postMessage({type:'gpop:weekly-sales-saved',id:message.id,error:(e as Error).message},'*');}})();
+      }
       if (message?.type === "gpop:theme-ready") {
         setReady(true);
         sendTheme();

@@ -1,0 +1,27 @@
+import {expect,it} from 'vitest';
+import {readFileSync} from 'node:fs';
+import * as PDFLib from 'pdf-lib';
+const root:any={};new Function('globalThis',readFileSync(new URL('../public/packing-report.js',import.meta.url),'utf8'))(root);
+const report=root.GPOPPackingReport;
+const item=(code:string,quantity=1)=>({catalogCode:code,workspaceItem:true,quantity});
+it('groups exact combinations regardless of item order and keeps quantities distinct',()=>{
+ const result=report.summarize([{items:[item('B2')]},{items:[item('B2')]},{items:[item('B2'),item('N3')]},{items:[item('N3'),item('B2')]},{items:[item('B2',2)]}]);
+ expect(result.packages).toBe(5);expect(result.units).toBe(8);
+ expect(result.groups.map((g:any)=>({text:g.text,packages:g.packages}))).toEqual([{text:'B2',packages:2},{text:'B2 + N3',packages:2},{text:'B2 x2',packages:1}]);
+});
+it('resolves merged aliases, aggregates repeated items and does not multiply CSV bundle counts',()=>{
+ const result=report.summarize([{items:[item('B13'),item('B1')]},{items:[item('B1',2)]},{items:[{catalogCode:'B2',count:20}]}],(code:string)=>code==='B13'?'B1':code);
+ expect(result.groups[0]).toMatchObject({text:'B1 x2',packages:2,units:4});expect(result.units).toBe(5);
+});
+it('appends compact 4x6 report pages after the shipping pages without changing them',async()=>{
+ const doc=await PDFLib.PDFDocument.create();doc.addPage([288,432]);
+ const labels=Array.from({length:55},(_,i)=>({items:[item('B'+(i+1))]}));
+ const summary=await report.append(doc,labels,PDFLib);
+ const output=await PDFLib.PDFDocument.load(await doc.save());
+ expect(summary.groups).toHaveLength(55);expect(output.getPageCount()).toBeGreaterThan(2);expect(output.getPageCount()).toBeLessThanOrEqual(6);
+ for(const p of output.getPages())expect(p.getSize()).toEqual({width:288,height:432});
+});
+it('builds a standalone PDF and keeps very long combinations inside paginated pages',async()=>{
+ const bytes=await report.build([{items:Array.from({length:80},(_,i)=>item('LONGCODE'+i))}],PDFLib);
+ const output=await PDFLib.PDFDocument.load(bytes);expect(output.getPageCount()).toBeGreaterThan(1);
+});

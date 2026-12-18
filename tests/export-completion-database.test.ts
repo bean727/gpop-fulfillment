@@ -329,3 +329,24 @@ it("rejects repeated items and enforces uncredited permission for bundles",async
  await pg.query("update public.profiles set allow_uncredited_items=false where id=$1",[seller]);
  try{await expect(bundle({...a.payload,items:[a.payload]})).rejects.toThrow('not enabled');}finally{await pg.query("update public.profiles set allow_uncredited_items=true where id=$1",[seller]);}
 });
+
+it("persists admin-only weekly item totals and counts known labels and orders once",async()=>{
+ await pg.exec(sql('202612080001_catalog_names').replace(/do \$seed\$[\s\S]*?\$seed\$;/,''));
+ await pg.exec('alter table public.products add column if not exists merged_into uuid references public.products');
+ await pg.exec(sql('202612180002_weekly_sales'));
+ const week='2026-12-14', key='a'.repeat(64), second='b'.repeat(64);
+ const entry={key,sale_day:'2026-12-18',items:[{code:'B2',name:'Bracelet',quantity:3},{code:'N3',name:'Chain',quantity:1}]};
+ const record=async(entries:any[])=>(await pg.query<any>('select public.record_weekly_sales($1::jsonb) result',[JSON.stringify(entries)])).rows[0].result;
+ const report=async()=>(await pg.query<any>('select public.weekly_sales_report($1::date) result',[week])).rows[0].result;
+ await identity(seller);await expect(record([entry])).rejects.toThrow('Administrator');await expect(report()).rejects.toThrow('Administrator');
+ await identity(admin);expect((await record([entry])).added).toBe(1);expect((await record([entry])).added).toBe(0);
+ const result=await report();expect(result.items).toContainEqual({code:'B2',name:'Bracelet',units:3});expect(result.items).toContainEqual({code:'N3',name:'Chain',units:1});
+ await expect(record([{...entry,key:second,items:[{name:'Bad',quantity:-1}]}])).rejects.toThrow('Invalid item quantity');
+ const f=await fixture(),order=await rpc('submit_fulfillment',f.payload),label=await orderLabel(order.id);await identity(admin);
+ const before=(await row('select count(*)::int n from public.packing_sales')).n;
+ expect((await record([{key:second,workspace_label_id:label}])).added).toBe(1);
+ expect((await record([{key:'c'.repeat(64),workspace_label_id:label}])).added).toBe(0);
+ expect((await record([{...entry,key:'c'.repeat(64)}])).added).toBe(0);
+ expect((await row('select count(*)::int n from public.packing_sales')).n).toBe(before+1);
+ await identity(seller);await pg.exec('set role authenticated');try{expect((await pg.query('select * from public.packing_sales')).rows).toEqual([]);}finally{await pg.exec('reset role');await identity(admin);}
+});

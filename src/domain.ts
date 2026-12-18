@@ -42,6 +42,7 @@ export function routeFromHash(hash: string) {
       "Payment Verification",
       "Fulfillment",
       "Activity Logs",
+      "Reports",
     ].includes(route)
       ? route
       : "Dashboard";
