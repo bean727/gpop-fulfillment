@@ -173,3 +173,34 @@ it("turns sideways 4x6 pages upright without rotating portrait labels or full sh
  expect(output.getPages().map(p=>p.getRotation().angle)).toEqual([270,0,0]);
  expect((await crop.autoOrientDocument(result.bytes,PDFLib)).pages).toEqual([]);
 });
+
+it("detects upright, upside-down and both sideways PDF text directions conservatively",()=>{
+ const view=[1,0,0,-1,0,432];
+ const text=(transform:number[])=>[{str:'SHIP TO RECIPIENT ADDRESS UNITED STATES POSTAL SERVICE',transform}];
+ expect(crop.textOrientation(text([10,0,0,10,0,0]),view)).toBe(0);
+ expect(crop.textOrientation(text([-10,0,0,-10,0,0]),view)).toBe(180);
+ expect(crop.textOrientation(text([0,-10,10,0,0,0]),view)).toBe(270);
+ expect(crop.textOrientation(text([0,10,-10,0,0,0]),view)).toBe(90);
+ expect(crop.textOrientation([{str:'9400 12345678901234567890',transform:[10,0,0,10,0,0]}],view)).toBeNull();
+});
+it("saves confident upside-down PDF correction in the exported bytes",async()=>{
+ const doc=await PDFLib.PDFDocument.create();doc.addPage([288,432]);
+ const readable={getPage:async()=>({getViewport:()=>({transform:[1,0,0,-1,0,432]}),getTextContent:async()=>({items:[{str:'SHIP TO RECIPIENT ADDRESS UNITED STATES POSTAL SERVICE',transform:[-10,0,0,-10,0,0]}]})})};
+ const result=await crop.autoOrientDocument(await doc.save(),PDFLib,readable);
+ expect(result.pages).toEqual([1]);expect((await PDFLib.PDFDocument.load(result.bytes)).getPage(0).getRotation().angle).toBe(180);
+});
+
+function scanFixture(){
+ const html=readFileSync(new URL("../public/depop-tools/index.html",import.meta.url),"utf8"),code=html.slice(html.indexOf("async function scan("),html.indexOf("async function importPDF("));
+ const recognize=vi.fn().mockResolvedValueOnce({data:{text:"bad",confidence:20}}).mockResolvedValue({data:{text:"address",confidence:90}});
+ const context:any={ensure:()=>({createWorker:async()=>({recognize})}),CDN:'',cancelled:()=>{},DOMException,create:()=>({width:0,height:0,getContext:()=>({translate:()=>{},rotate:()=>{},drawImage:()=>{}})}),parseLabel:(rows:any[])=>rows[0]?.str==='address'?{name:'Recipient',lines:['Address'],zip:'12345',text:'address'}:{name:'',lines:[],text:'bad'}};
+ runInNewContext(code,context);
+ const page={getViewport:()=>({width:288,height:432,viewBox:[0,0,288,432]}),render:()=>({promise:Promise.resolve(),cancel:()=>{}})};
+ return {context,page,recognize};
+}
+it("automatically retries an unreadable photo upside-down and returns its correction",async()=>{
+ const {context,page,recognize}=scanFixture();expect(await context.scan(page,{})).toMatchObject({name:'Recipient',rotationCorrection:180});expect(recognize).toHaveBeenCalledTimes(2);
+});
+it("does not undo a user-selected manual rotation with another automatic OCR rotation",async()=>{
+ const {context,page,recognize}=scanFixture();expect(await context.scan(page,{},false)).not.toHaveProperty('rotationCorrection');expect(recognize).toHaveBeenCalledTimes(1);
+});

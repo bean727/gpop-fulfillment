@@ -1744,7 +1744,7 @@ async function importCSV(files,op) {
     } catch (error) { cancelled(op); issue(file.name,error.message); }
   }
 }
-async function scan(page,op) {
+async function scan(page,op,autoOrient=true) {
   const api=ensure('Tesseract','Tesseract.js');
   const view=page.getViewport({scale:Math.min(3,2400/Math.max(...page.getViewport({scale:1}).viewBox.map(Math.abs),1))});
   const canvas=create('canvas');
@@ -1763,8 +1763,18 @@ async function scan(page,op) {
   try {
     const worker=await Promise.race([op.ocr,abort]);
     cancelled(op);
+    const parse=out=>parseLabel(out.data.text.split(/\r?\n/).map((str,y)=>({str:str.trim(),x:0,y})).filter(x=>x.str),true);
+    const usable=info=>!!(info.name && info.lines.length && (info.zip||info.international) && !info.multiple);
     const out=await Promise.race([worker.recognize(canvas),abort]);
-    return parseLabel(out.data.text.split(/\r?\n/).map((str,y)=>({str:str.trim(),x:0,y})).filter(x=>x.str),true);
+    const initial=parse(out);
+    if(!autoOrient||usable(initial))return initial;
+    // Only retry unreadable scans; already-readable labels incur no extra OCR passes.
+    for(const angle of [180,90,270]){
+      cancelled(op);
+      const rotated=create('canvas');rotated.width=angle%180?canvas.height:canvas.width;rotated.height=angle%180?canvas.width:canvas.height;
+      try{const ctx=rotated.getContext('2d');ctx.translate(rotated.width/2,rotated.height/2);ctx.rotate(angle*Math.PI/180);ctx.drawImage(canvas,-canvas.width/2,-canvas.height/2);const candidate=await Promise.race([worker.recognize(rotated),abort]);const info=parse(candidate);if(usable(info)&&candidate.data.confidence>=60)return {...info,rotationCorrection:angle};}finally{rotated.width=0;rotated.height=0;}
+    }
+    return initial;
   } finally { op.abort=null; canvas.width=0; canvas.height=0; }
 }
 async function importPDF(files,op) {
@@ -1784,7 +1794,6 @@ async function importPDF(files,op) {
         issue(file.name,'This PDF is identical to an imported file. Its pages are marked as duplicates.');
       }
       let autoRotatedPages=[];
-      if(!file.skipAutoOrientation && globalThis.GPOPLabelCrop?.autoOrientDocument){const oriented=await GPOPLabelCrop.autoOrientDocument(bytes,ensure('PDFLib','pdf-lib'));bytes=oriented.bytes;autoRotatedPages=oriented.pages;}
       const task=loadPDF(bytes);
       op.abort=()=>task.destroy().catch(()=>{});
       try { doc=await task.promise; } finally { op.abort=null; }
@@ -1801,6 +1810,10 @@ async function importPDF(files,op) {
           }
         }catch(error){cancelled(op);/* Keep the original file and its review warning if automatic preparation fails. */}
       }
+      if(!file.skipAutoOrientation && globalThis.GPOPLabelCrop?.autoOrientDocument){
+        const oriented=await GPOPLabelCrop.autoOrientDocument(bytes,ensure('PDFLib','pdf-lib'),doc,()=>cancelled(op));
+        if(oriented.pages.length){const replacement=loadPDF(oriented.bytes);op.abort=()=>replacement.destroy().catch(()=>{});let normalized;try{normalized=await replacement.promise;}finally{op.abort=null;}const original=doc;doc=normalized;bytes=oriented.bytes;autoRotatedPages=oriented.pages;await original.destroy().catch(()=>{});}
+      }
       source={name:file.name.replace(/\.(png|jpe?g)$/i,".pdf"),doc,bytes,count:0,key:hash,pdfLib:null,autoCroppedPages,autoRotatedPages};
       data.pdf.push(source); data.pdfSeen.add(hash);
       for (let n=1;n<=doc.numPages;n++) {
@@ -1815,7 +1828,7 @@ async function importPDF(files,op) {
           if (!info.multiple && (!info.name || !info.lines.length || !info.zip) && !info.international) {
             working('Reading image text on page '+n+' of PDF '+(i+1)+'…',(i+(n-1)/doc.numPages),files.length);
             try {
-              const result=await scan(page,op);
+              const result=await scan(page,op,!file.skipAutoOrientation);
               if (result.name && result.lines.length || !info.text) info=result;
             } catch (error) { cancelled(op); problem='OCR failed. Check the original label and assign it manually. '+error.message; }
           }
@@ -1824,6 +1837,9 @@ async function importPDF(files,op) {
         if (info.multiple) problem='Multiple labels on one PDF page. Split them into individual pages before importing.';
         else if (!problem && (!info.name || !info.lines.length)) problem='Recipient information is incomplete. Review the original page.';
         if (problem) issue(file.name+' · p. '+n,problem);
+        if(info.rotationCorrection){
+          const lib=ensure('PDFLib','pdf-lib'),corrected=await lib.PDFDocument.load(source.bytes),rotated=corrected.getPage(n-1);rotated.setRotation(lib.degrees((rotated.getRotation().angle+info.rotationCorrection)%360));const correctedBytes=await corrected.save(),replacement=loadPDF(correctedBytes);op.abort=()=>replacement.destroy().catch(()=>{});let normalized;try{normalized=await replacement.promise;}finally{op.abort=null;}const previous=doc;doc=normalized;source.doc=normalized;source.bytes=correctedBytes;source.pdfLib=null;if(!autoRotatedPages.includes(n))autoRotatedPages.push(n);await previous.destroy().catch(()=>{});
+        }
         data.labels.push({id:++serial,source,n,info,error:problem,cropWarning:autoCroppedPages.includes(n)?'':cropWarning || ((!info.name || !info.lines.length)?'The recipient could not be read. Review the label crop and original image.':''),items:[],candidates:[],score:0,status:'Unmatched',reason:'Run Match labels to find sales.',edits:new Map(),custom:'',mode:prefs.mode,manual:false,excluded:false,duplicate:false});
         source.count++;
       }

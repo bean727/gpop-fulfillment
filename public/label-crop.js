@@ -166,12 +166,31 @@
     }
     return output.save();
   }
-  async function autoOrientDocument(bytes, PDFLib) {
+  function textOrientation(items,transform){
+    const votes=[0,0,0,0];
+    for(const item of items){
+      const weight=(String(item.str||'').match(/[A-Za-z]/g)||[]).length;
+      if(weight<2||!item.transform)continue;
+      const [a,b]=item.transform,[A,B,C,D]=transform;
+      const angle=(Math.atan2(B*a+D*b,A*a+C*b)*180/Math.PI+360)%360;
+      const bucket=Math.round(angle/90)%4;
+      if(Math.abs(((angle-bucket*90+540)%360)-180)>12)continue;
+      votes[bucket]+=weight;
+    }
+    const total=votes.reduce((sum,n)=>sum+n,0),best=votes.indexOf(Math.max(...votes));
+    return total>=20 && votes[best]/total>=0.65 ? (360-best*90)%360 : null;
+  }
+  async function autoOrientDocument(bytes, PDFLib, readable, check=()=>{}) {
     const doc=await PDFLib.PDFDocument.load(bytes), pages=[];
     for(const [index,page] of doc.getPages().entries()) {
+      check();
       const box=page.getCropBox(), rotation=((page.getRotation().angle%360)+360)%360;
       const w=rotation%180?box.height:box.width, h=rotation%180?box.width:box.height;
-      if(w>h && h/w>=0.60 && h/w<=0.74) {page.setRotation(PDFLib.degrees((rotation+270)%360));pages.push(index+1);}
+      if(Math.min(w,h)/Math.max(w,h)<0.60 || Math.min(w,h)/Math.max(w,h)>0.74)continue;
+      let correction=null;
+      if(readable){try{const rendered=await readable.getPage(index+1),view=rendered.getViewport({scale:1}),text=await rendered.getTextContent();correction=textOrientation(text.items,view.transform);}catch{check();}}
+      if(correction===null)correction=w>h?270:0;
+      if(correction){page.setRotation(PDFLib.degrees((rotation+correction)%360));pages.push(index+1);}
     }
     return {bytes:pages.length?await doc.save():bytes,pages};
   }
@@ -557,5 +576,6 @@
     normalizedPdfBytes,
     autoCropDocument,
     autoOrientDocument,
+    textOrientation,
   };
 })(globalThis);
