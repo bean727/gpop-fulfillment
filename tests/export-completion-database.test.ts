@@ -122,6 +122,7 @@ beforeAll(async () => {
   });
   await pg.exec(sql("202612080002_uncredited_fulfillment"));
   await pg.exec(sql("202612080003_export_completion"));
+  await pg.exec(sql("202612180001_bundle_fulfillment"));
   expect(
     await row(
       "select product_id,uncredited from public.fulfillment_items where request_id=$1",
@@ -300,4 +301,31 @@ it("completes only the exported order and leaves unrelated orders and their stoc
   expect((await row("select status from public.fulfillment_requests where id=$1", [excludedOrder.id])).status).toBe("pending_review");
   expect(await row("select stock,committed,shipped from public.product_variants where id=$1", [excluded.variant])).toEqual({ stock: 20, committed: 7, shipped: 0 });
   await unchanged(excluded.variant);
+});
+
+async function bundle(payload:any){return (await pg.query<any>("select public.submit_fulfillment_bundle($1::jsonb) result",[JSON.stringify(payload)])).rows[0].result;}
+it("submits two items as one bundle and completes both exactly once from one label",async()=>{
+ const a=await fixture(),b=await fixture();
+ const payload={...a.payload,items:[{...a.payload,uncredited:true},{...b.payload,uncredited:false}]};
+ const result=await bundle(payload);
+ expect((await row("select count(*)::int n from public.fulfillment_items where request_id=$1",[result.id])).n).toBe(2);
+ expect((await row("select count(*)::int n from public.shipping_labels where request_id=$1",[result.id])).n).toBe(1);
+ expect((await bundle(payload)).already_applied).toBe(true);
+ await identity(admin);expect((await complete([await orderLabel(result.id)])).completed).toBe(1);
+ await unchanged(a.variant);
+ expect((await row("select consumed from public.credit_balances where variant_id=$1",[b.variant])).consumed).toBe(2);
+ expect((await row("select stock from public.product_variants where id=$1",[a.variant])).stock).toBe(18);
+ expect((await complete([await orderLabel(result.id)])).already_completed).toBe(1);
+});
+it("rolls the whole bundle back if one item exceeds availability",async()=>{
+ const a=await fixture(),b=await fixture();
+ await expect(bundle({...a.payload,items:[a.payload,{...b.payload,quantity:999}]})).rejects.toThrow('Insufficient');
+ expect((await row("select stock,committed from public.product_variants where id=$1",[a.variant]))).toEqual({stock:20,committed:5});
+ expect((await row("select count(*)::int n from public.fulfillment_requests where idempotency_key=$1",[a.payload.idempotency_key])).n).toBe(0);
+});
+it("rejects repeated items and enforces uncredited permission for bundles",async()=>{
+ const a=await fixture();
+ await expect(bundle({...a.payload,items:[a.payload,a.payload]})).rejects.toThrow('each item once');
+ await pg.query("update public.profiles set allow_uncredited_items=false where id=$1",[seller]);
+ try{await expect(bundle({...a.payload,items:[a.payload]})).rejects.toThrow('not enabled');}finally{await pg.query("update public.profiles set allow_uncredited_items=true where id=$1",[seller]);}
 });

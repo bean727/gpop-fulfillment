@@ -166,6 +166,15 @@
     }
     return output.save();
   }
+  async function autoOrientDocument(bytes, PDFLib) {
+    const doc=await PDFLib.PDFDocument.load(bytes), pages=[];
+    for(const [index,page] of doc.getPages().entries()) {
+      const box=page.getCropBox(), rotation=((page.getRotation().angle%360)+360)%360;
+      const w=rotation%180?box.height:box.width, h=rotation%180?box.width:box.height;
+      if(w>h && h/w>=0.60 && h/w<=0.74) {page.setRotation(PDFLib.degrees((rotation+270)%360));pages.push(index+1);}
+    }
+    return {bytes:pages.length?await doc.save():bytes,pages};
+  }
   async function autoCropDocument(bytes, doc, PDFLib, check = () => {}) {
     const plans = new Map();
     for (let n = 1; n <= doc.numPages; n++) {
@@ -547,5 +556,6 @@
     autoCropPlan,
     normalizedPdfBytes,
     autoCropDocument,
+    autoOrientDocument,
   };
 })(globalThis);

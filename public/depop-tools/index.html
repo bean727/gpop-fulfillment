@@ -305,7 +305,7 @@ dialog{color:#f0f4ff;background:var(--panel);border:1px solid var(--line);border
 <div class="row spread" style="margin-bottom:16px"><p>Match sales to labels and print item names and catalog codes beside the bottom barcode.</p><button id="clear" type="button">Clear all data</button></div>
 <section><h2>Upload files</h2><div class="grid uploads">
 <div><label class="drop" id="csv-drop"><strong>Depop sales CSV</strong><small>Drop sales reports here or choose files.</small><input id="csv" type="file" accept=".csv,text/csv" multiple></label><ul id="csv-files" class="files"></ul></div>
-<div><label class="drop" id="pdf-drop"><strong>Shipping label PDFs</strong><small>Drop single- or multi-page PDFs here or choose files.</small><input id="pdf" type="file" accept=".pdf,application/pdf" multiple></label><ul id="pdf-files" class="files"></ul></div>
+<div><label class="drop" id="pdf-drop"><strong>Shipping labels</strong><small>Drop PDFs, PNGs or JPGs here or choose files.</small><input id="pdf" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple></label><ul id="pdf-files" class="files"></ul></div>
 </div><p id="dependencies" class="notice" role="status"></p><p id="activity" class="notice" role="status"></p>
 <div id="progress-row" class="row" hidden><progress id="progress" aria-label="Processing progress"></progress><button id="cancel" type="button">Cancel</button></div>
 <details id="issues" hidden><summary id="issue-count">Import messages</summary><ul class="files" id="issue-list"></ul></details></section>
@@ -1776,12 +1776,15 @@ async function importPDF(files,op) {
     let source,doc;
     try {
       if (!file.size) throw Error('The file is empty.');
-      if (!/\.pdf$/i.test(file.name)) throw Error('Choose a shipping label .pdf file.');
+      if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) throw Error('Choose a PDF, PNG or JPG shipping label.');
       let bytes=new Uint8Array(await file.arrayBuffer());const hash=await fingerprint(bytes);
+      if(/\.(png|jpe?g)$/i.test(file.name)){const lib=ensure('PDFLib','pdf-lib'),pdf=await lib.PDFDocument.create(),image=/\.png$/i.test(file.name)?await pdf.embedPng(bytes):await pdf.embedJpg(bytes);const dimensions=image.width>image.height?[432,288]:[288,432],page=pdf.addPage(dimensions),scale=Math.min(dimensions[0]/image.width,dimensions[1]/image.height),width=image.width*scale,height=image.height*scale;page.drawImage(image,{x:(dimensions[0]-width)/2,y:(dimensions[1]-height)/2,width,height});bytes=await pdf.save();}
       cancelled(op);
       if (data.pdfSeen.has(hash)) {
         issue(file.name,'This PDF is identical to an imported file. Its pages are marked as duplicates.');
       }
+      let autoRotatedPages=[];
+      if(!file.skipAutoOrientation && globalThis.GPOPLabelCrop?.autoOrientDocument){const oriented=await GPOPLabelCrop.autoOrientDocument(bytes,ensure('PDFLib','pdf-lib'));bytes=oriented.bytes;autoRotatedPages=oriented.pages;}
       const task=loadPDF(bytes);
       op.abort=()=>task.destroy().catch(()=>{});
       try { doc=await task.promise; } finally { op.abort=null; }
@@ -1798,7 +1801,7 @@ async function importPDF(files,op) {
           }
         }catch(error){cancelled(op);/* Keep the original file and its review warning if automatic preparation fails. */}
       }
-      source={name:file.name,doc,bytes,count:0,key:hash,pdfLib:null,autoCroppedPages};
+      source={name:file.name.replace(/\.(png|jpe?g)$/i,".pdf"),doc,bytes,count:0,key:hash,pdfLib:null,autoCroppedPages,autoRotatedPages};
       data.pdf.push(source); data.pdfSeen.add(hash);
       for (let n=1;n<=doc.numPages;n++) {
         cancelled(op);
@@ -1832,12 +1835,14 @@ async function importPDF(files,op) {
     }
   }
 }
-async function cropToolLabel(label) {
+async function cropToolLabel(label,rotate=false) {
   if(operation)return;
   await run(async op=>{
     if(!globalThis.GPOPLabelCrop)throw Error('The crop editor did not load. Refresh this page.');
     const file=new File([label.source.bytes.slice()],label.source.name,{type:'application/pdf'});
-    const cropped=await GPOPLabelCrop.edit({file,pdfjs:pdfEngine(),PDFLib:ensure('PDFLib','pdf-lib'),pageIndex:label.n-1,singlePage:true});
+    let cropped;
+    if(rotate){const lib=ensure('PDFLib','pdf-lib'),source=await lib.PDFDocument.load(label.source.bytes),output=await lib.PDFDocument.create();const [page]=await output.copyPages(source,[label.n-1]);page.setRotation(lib.degrees((page.getRotation().angle+90)%360));output.addPage(page);cropped=new File([await output.save()],file.name,{type:'application/pdf'});cropped.skipAutoOrientation=true;}
+    else cropped=await GPOPLabelCrop.edit({file,pdfjs:pdfEngine(),PDFLib:ensure('PDFLib','pdf-lib'),pageIndex:label.n-1,singlePage:true});
     if(!cropped)return;
     cancelled(op);
     const before=data.labels.length;
@@ -1853,7 +1858,7 @@ async function cropToolLabel(label) {
     if(label.workspaceLabelId){label.status='Confirmed';label.manual=true;label.reason='Items assigned from the original GPOP fulfillment order. Label crop reviewed.';}
     applyMatches();clearPreview();
     if(active===label)openReview(label);
-    $('activity').textContent='Label crop saved for this session. The original can be restored.';
+    $('activity').textContent=rotate?'Label rotated for preview and export. The original can be restored.':'Label crop saved for this session. The original can be restored.';
   });
 }
 async function restoreToolLabel(label) {
@@ -2008,6 +2013,7 @@ function render() {
     if (r.suggestions) item.append(create('small',' · Suggested'));
     if (l.duplicate) file.append(create('small',' · Duplicate','review'));
     if (l.source.autoCroppedPages?.includes(l.n)) file.append(create('div','Margins auto-cropped · 4 × 6 label','muted'));
+    if(l.source.autoRotatedPages?.includes(l.n)) file.append(create('div','Sideways label rotated upright','muted'));
     if (l.cropWarning) file.append(create('div','Review crop: '+l.cropWarning,'review'));
     tr.append(file,create('td',r.name),item,create('td',r.sku),create('td',r.score+'%'+(l.workspaceLabelId?' · GPOP order':l.manual?' · Manual':'')));
     const state=create('td'), color={Confirmed:'confirmed','Needs review':'review',Unmatched:'unmatched',Excluded:'muted'}[r.status];
@@ -2020,7 +2026,7 @@ function render() {
       (l.activeDuplicate?'Duplicate tracking number. Choose the copy to keep.':'Item text is missing.'):l.reason,'muted'));
     tr.append(state);
     const buttons=create('td'), controls=create('div','','controls');
-    controls.append(action('Edit',()=>openReview(l)),action('Preview',()=>{openReview(l,true); openHDPreview('modified');}),action('Crop',()=>void cropToolLabel(l)));
+    controls.append(action('Edit',()=>openReview(l)),action('Preview',()=>{openReview(l,true); openHDPreview('modified');}),action('Crop',()=>void cropToolLabel(l)),action('Rotate',()=>void cropToolLabel(l,true)));
     if(l.cropOriginal)controls.append(action('Restore original',()=>void restoreToolLabel(l)));
     buttons.append(controls); tr.append(buttons);
     return tr;

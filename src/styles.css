@@ -2411,3 +2411,6 @@ html { scrollbar-gutter: stable; }
   .orders-table-scroll th:first-child { background: var(--surface-raised, #f0f3f7); z-index: 2; }
   .orders-table-scroll td:last-child button { min-height: 44px; }
 }
+
+.bundle-item { margin: 18px 0; padding-top: 18px; border-top: 1px solid var(--border); }
+.bundle-item-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }

@@ -224,6 +224,8 @@ function Modal({
   );
 }
 
+const shippingMarketplaces=["Vinted","Depop","eBay","Etsy","Poshmark","Mercari","Facebook Marketplace","Whatnot","Grailed","Vestiaire Collective"];
+
 export default function App() {
   const [session, setSession] = useState<any>(null),
     [loading, setLoading] = useState(configured),
@@ -2099,7 +2101,7 @@ export default function App() {
     content = (
       <FulfillmentForm
         key={sharedReadyId || "regular"}
-        initialMarketplace={sharedReadyId ? "Other" : undefined}
+        initialMarketplace="Vinted"
         initialLabels={matchedLabels}
         onSavingChange={setBusy}
         openDepopTools={() => navigate("Depop Tools")}
@@ -2112,7 +2114,7 @@ export default function App() {
         onSubmit={async (p) => {
           if (accountId.current !== session?.user.id) throw new Error("The active account changed. Review this request before submitting.");
           const expectedAccount = accountId.current;
-          const res = await command("submit_fulfillment", p);
+          const res = p.items?.length > 1 ? await (async()=>{const {data,error}=await db!.rpc("submit_fulfillment_bundle",{payload:p});if(error)throw new Error(error.code==="PGRST202"?"Bundle shipping needs the one-time database update. Ask your administrator to activate bundle support.":error.message);return data;})() : await command("submit_fulfillment", p);
           if (accountId.current !== expectedAccount) return;
           await reload();
           const list = await read("fulfillment_requests");
@@ -3076,11 +3078,11 @@ function FulfillmentForm({
   const [step, setStep] = useState(1),
     [vid, setVid] = useState(""),
     [itemSearch, setItemSearch] = useState(""),
-    [uncredited, setUncredited] = useState(false),
+    [uncredited, setUncredited] = useState(allowUncredited),
     [quantity, setQuantity] = useState(1),
     [files, setFiles] = useState<File[]>(initialLabels),
     [originalFiles, setOriginalFiles] = useState<File[]>(initialLabels),
-    [marketplace, setMarketplace] = useState(initialMarketplace || (initialLabels.length ? "Depop" : "eBay")),
+    [marketplace, setMarketplace] = useState(initialMarketplace || "Vinted"),
     [orderId, setOrderId] = useState(""),
     [notes, setNotes] = useState(""),
     [error, setError] = useState(""),
@@ -3089,6 +3091,10 @@ function FulfillmentForm({
   useEffect(() => { onSavingChange(saving); return () => onSavingChange(false); }, [saving, onSavingChange]);
   const key = useRef(crypto.randomUUID()),
     paths = useRef<Row[]>([]);
+  const [bundleItems,setBundleItems]=useState<{key:string;vid:string;quantity:number;search:string}[]>([]);
+  const updateBundle=(id:string,change:Partial<{vid:string;quantity:number;search:string}>)=>{setBundleItems(current=>current.map(item=>item.key===id?{...item,...change}:item));key.current=crypto.randomUUID();};
+  const bundleChoices=shippingChoices(products,variants,balances,catalogCodes,uncredited,"");
+  const bundleValid=(checkQuantity:boolean)=>bundleItems.every(item=>{const choice=bundleChoices.find(c=>c.id===item.vid);return !!choice&&choice.available>0&&(!checkQuantity||(positiveInteger(item.quantity)&&item.quantity<=choice.available));}) && new Set([vid,...bundleItems.map(i=>i.vid)]).size===bundleItems.length+1;
   const selectedVariant = variants.find((v) => v.id === vid);
   const selectedProduct = products.find((p) => p.id === (selectedVariant?.product_id || vid));
   const available = uncredited
@@ -3117,11 +3123,11 @@ function FulfillmentForm({
   };
   const next = () => {
     setError("");
-    if (step === 1 && (!vid || !selectionValid || available < 1)) {
+    if (step === 1 && (!vid || !selectionValid || available < 1 || !bundleValid(false))) {
       setError(uncredited ? "Choose an available product for uncredited shipping." : "Choose a product with available credits.");
       return;
     }
-    if (step === 2 && (!positiveInteger(quantity) || quantity > available)) {
+    if (step === 2 && (!positiveInteger(quantity) || quantity > available || !bundleValid(true))) {
       setError(uncredited ? "Enter a whole quantity within the available stock (maximum 100,000)." : "Enter a whole quantity within your available credits.");
       return;
     }
@@ -3137,7 +3143,7 @@ function FulfillmentForm({
   };
   const submit = async () => {
     if (saving) return;
-    if (!selectionValid || !positiveInteger(quantity) || quantity > available || !files.length) {
+    if (!selectionValid || !positiveInteger(quantity) || quantity > available || !bundleValid(true) || !files.length) {
       setError("Review the selected product, permission, quantity, and labels before submitting.");
       return;
     }
@@ -3159,6 +3165,7 @@ function FulfillmentForm({
           });
       }
       await onSubmit({
+        items:[{variant_id:selectedVariant?.id||null,product_id:selectedProduct?.id,quantity,uncredited},...bundleItems.map(item=>{const variant=variants.find(v=>v.id===item.vid);return {variant_id:variant?.id||null,product_id:variant?.product_id||item.vid,quantity:item.quantity,uncredited};})],
         variant_id: selectedVariant?.id || null,
         product_id: selectedProduct?.id,
         uncredited,
@@ -3212,7 +3219,7 @@ function FulfillmentForm({
           <>
           {allowUncredited && <Field label="Fulfillment type">
             <select value={uncredited ? "uncredited" : "credited"} onChange={(e) => {
-              setUncredited(e.target.value === "uncredited"); setVid(""); setItemSearch(""); setQuantity(1); key.current = crypto.randomUUID();
+              setUncredited(e.target.value === "uncredited"); setBundleItems([]); setVid(""); setItemSearch(""); setQuantity(1); key.current = crypto.randomUUID();
             }}>
               <option value="credited">Use product credits</option>
               <option value="uncredited">Uncredited item · no credits charged</option>
@@ -3238,6 +3245,8 @@ function FulfillmentForm({
             </select>
           </Field>
           <p className="muted" role="status">{choices.length ? `${choices.length} matching item${choices.length === 1 ? "" : "s"}` : "No matching items. Try another code or name."}{selectedChoice && !choices.some((choice) => choice.id === vid) ? ` Selected: ${selectedName}.` : ""}</p>
+          {bundleItems.map((item,index)=><div className="bundle-item" key={item.key}><div className="bundle-item-heading"><strong>Item {index+2}</strong><button type="button" className="secondary small" onClick={()=>{setBundleItems(current=>current.filter(i=>i.key!==item.key));key.current=crypto.randomUUID();}}>Remove item</button></div><Field label={`Search item ${index+2}`}><input type="search" value={item.search} onChange={e=>updateBundle(item.key,{search:e.target.value})} placeholder="Search code or name" /></Field><Field label={`Product & variant for item ${index+2}`}><select value={item.vid} onChange={e=>updateBundle(item.key,{vid:e.target.value,quantity:1})}><option value="">Select another item</option>{bundleChoices.filter(c=>c.id===item.vid||shippingChoices(products,variants,balances,catalogCodes,uncredited,item.search).some(match=>match.id===c.id)).map(c=><option key={c.id} value={c.id} disabled={c.available<1||c.id===vid||bundleItems.some(i=>i.key!==item.key&&i.vid===c.id)}>{c.name}</option>)}</select></Field></div>)}
+          <button type="button" className="secondary" disabled={bundleItems.length>=19} onClick={()=>setBundleItems(current=>[...current,{key:crypto.randomUUID(),vid:"",quantity:1,search:""}])}><Plus size={16} /> Add another item</button>
           </>
         )}
         {step === 2 && (
@@ -3254,6 +3263,7 @@ function FulfillmentForm({
                 }}
               />
             </Field>
+            {bundleItems.map((item,index)=>{const choice=bundleChoices.find(c=>c.id===item.vid);return <Field key={item.key} label={`Item ${index+2}: ${choice?.name} (${choice?.available || 0} available)`}><input type="number" min="1" max={choice?.available||0} value={item.quantity} onChange={e=>updateBundle(item.key,{quantity:Number(e.target.value)})} /></Field>;})}
             <p className="muted">
               {uncredited ? "Credits stay unchanged. Tracked stock is reserved until this request is shipped or canceled." : "One credit covers one unit of this specific product."}
             </p>
@@ -3307,18 +3317,11 @@ function FulfillmentForm({
         {step === 4 && (
           <>
             <Field label="Marketplace">
-              <input
-                list="marketplaces"
-                value={marketplace}
-                onChange={(e) => setMarketplace(e.target.value)}
-                required
-                maxLength={100}
-              />
-              <datalist id="marketplaces">
-                <option>eBay</option>
-                <option>Depop</option>
-                <option>Other</option>
-              </datalist>
+              <select value={shippingMarketplaces.includes(marketplace) ? marketplace : "Other"} onChange={e=>setMarketplace(e.target.value==="Other"?"":e.target.value)}>
+                {shippingMarketplaces.map(name=><option key={name}>{name}</option>)}
+                <option value="Other">Other platform</option>
+              </select>
+              {!shippingMarketplaces.includes(marketplace) && <input aria-label="Other selling platform" value={marketplace} onChange={e=>setMarketplace(e.target.value)} placeholder="Enter selling platform" required maxLength={100} />}
             </Field>
             <Field label="Marketplace order ID (optional)">
               <input
@@ -3346,12 +3349,13 @@ function FulfillmentForm({
                 Quantity<strong>{quantity}</strong>
               </span>
               <span>
-                Credits required<strong>{uncredited ? "0 · uncredited item" : quantity}</strong>
+                Credits required<strong>{uncredited ? "0 · uncredited items" : quantity+bundleItems.reduce((sum,item)=>sum+item.quantity,0)}</strong>
               </span>
               {!uncredited && <span>
-                Remaining available credits
+                Remaining credits for the first item
                 <strong>{available - quantity}</strong>
               </span>}
+              {bundleItems.map(item=><span key={item.key}>{bundleChoices.find(c=>c.id===item.vid)?.name}<strong>Quantity: {item.quantity}</strong></span>)}
               <span>
                 Marketplace<strong>{marketplace}</strong>
               </span>
@@ -3360,7 +3364,7 @@ function FulfillmentForm({
               </span>
             </div>
             <div className="info">
-              {uncredited ? "This uncredited request follows the normal fulfillment process. Credits and outstanding balances stay unchanged." : <>Submitting reserves {quantity} credits immediately. Credits are consumed when your administrator accepts fulfillment.</>}
+              {uncredited ? "This uncredited request follows the normal fulfillment process. Credits and outstanding balances stay unchanged." : <>Submitting reserves {quantity+bundleItems.reduce((sum,item)=>sum+item.quantity,0)} credits immediately. Credits are consumed when your administrator accepts fulfillment.</>}
             </div>
           </>
         )}

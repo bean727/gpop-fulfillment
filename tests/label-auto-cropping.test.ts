@@ -164,3 +164,12 @@ it("imports prepared bytes, preserves original duplicate identity and suppresses
   expect(state.data.labels[0].source.key).toBe("original-hash");
   expect(state.data.labels[0].source.autoCroppedPages).toEqual([1]);
 });
+
+it("turns sideways 4x6 pages upright without rotating portrait labels or full sheets",async()=>{
+ const doc=await PDFLib.PDFDocument.create();doc.addPage([432,288]);doc.addPage([288,432]);doc.addPage([792,612]);
+ const result=await crop.autoOrientDocument(await doc.save(),PDFLib);
+ expect(result.pages).toEqual([1]);
+ const output=await PDFLib.PDFDocument.load(result.bytes);
+ expect(output.getPages().map(p=>p.getRotation().angle)).toEqual([270,0,0]);
+ expect((await crop.autoOrientDocument(result.bytes,PDFLib)).pages).toEqual([]);
+});
