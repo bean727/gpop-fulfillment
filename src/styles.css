@@ -2481,3 +2481,9 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 
 .label-import-issues { margin:14px 0; overflow-wrap:anywhere; }
 .label-import-issues summary { cursor:pointer; min-height:44px; display:flex; align-items:center; }
+
+.refresh-status { display:inline-flex; align-items:center; gap:7px; color:var(--muted); font-size:12px; white-space:nowrap; }
+.refresh-status .spinner { width:14px; height:14px; margin:0; flex-shrink:0; }
+.tools-loading { display:flex; align-items:center; gap:10px; padding:18px; color:var(--muted); border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+.tools-loading .spinner { margin:0; }
+@media(max-width:760px){.topbar-right:has(.refresh-status) .beta-pill {display:none}.refresh-status > span:last-child {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}

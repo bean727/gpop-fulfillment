@@ -417,6 +417,7 @@ export default function DepopTools({
         importedIds={importedIds}
         onImport={importSubmitted}
       />
+      {!ready && <div className="tools-loading" role="status"><span className="spinner" aria-hidden="true"/><span>Opening Depop Tools…</span></div>}
       <div className="depop-frame-host" style={{ height }}>
         <iframe
           ref={frame}

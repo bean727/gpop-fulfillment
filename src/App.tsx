@@ -32,6 +32,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import {createRefreshQueue} from "./refreshQueue";
 import {useSidebarSwipe} from "./sidebarSwipe";
 import { usePageScrollLock } from "./pageScroll";
 import {authPersistence} from "./api";
@@ -237,6 +238,8 @@ export default function App() {
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
+    [refreshing,setRefreshing]=useState(false),
+    [refreshAfterSave,setRefreshAfterSave]=useState(false),
     [modal, setModal] = useState<ReactNode>(null),
     [matchedLabels, setMatchedLabels] = useState<File[]>([]),
     [sharedReadyId, setSharedReadyId] = useState(""),
@@ -264,8 +267,10 @@ export default function App() {
   const profile = data.profiles?.find((p) => p.id === session?.user.id),
     admin = profile?.role === "admin";
   const rows = (t: string) => (data[t] || []).filter((row) => t !== "products" || !row.merged_into);
-  const reload = async () => {
-    if (!db) return;
+  const refreshQueue=useRef<{account:string|null;run:(fresh?:boolean)=>Promise<void>}|null>(null);
+  const reloadNow = async () => {
+    if (!db || accountId.current !== (session?.user.id || null)) return;
+    setRefreshing(true);
     const version = ++loadVersion.current;
     const expectedAccount = session?.user.id || null;
     const current = () => version === loadVersion.current && expectedAccount === accountId.current;
@@ -275,24 +280,9 @@ export default function App() {
       );
       const me = next.profiles.find((p: Row) => p.id === session?.user.id);
       if (me?.role === "admin") {
-        for (const t of [
-          "invitations",
-          "payment_verifications",
-          "inventory_ledger",
-          "credit_ledger",
-          "administrator_audit_logs",
-          "fulfillment_internal_notes",
-        ])
-          next[t] = await read(
-            t,
-            [
-              "inventory_ledger",
-              "credit_ledger",
-              "administrator_audit_logs",
-            ].includes(t)
-              ? { limit: 100 }
-              : undefined,
-          );
+        const extraTables=["invitations","payment_verifications","inventory_ledger","credit_ledger","administrator_audit_logs","fulfillment_internal_notes"];
+        const extraRows=await Promise.all(extraTables.map(async t=>[t,await read(t,["inventory_ledger","credit_ledger","administrator_audit_logs"].includes(t)?{limit:100}:undefined)] as const));
+        Object.assign(next,Object.fromEntries(extraRows));
       } else next.credit_ledger = await read("credit_ledger", { limit: 100 });
       try {
         const capabilities = await command("workspace_capabilities");
@@ -342,8 +332,13 @@ export default function App() {
     } catch (e) {
       if (current()) setError((e as Error).message);
     } finally {
-      if (current()) setLoading(false);
+      if (current()) {setLoading(false);setRefreshing(false);}
     }
+  };
+  const reload=(fresh=false)=>{
+    const account=session?.user.id || null;
+    if(!refreshQueue.current || refreshQueue.current.account!==account) refreshQueue.current={account,run:createRefreshQueue(reloadNow)};
+    return refreshQueue.current.run(fresh);
   };
   useEffect(() => {
     if (!db) return;
@@ -359,7 +354,7 @@ export default function App() {
         accountId.current = next;
         ++loadVersion.current;
         setData({}); setAssetUrls({}); setModal(null); setMatchedLabels([]);setSharedReadyId("");
-        setToolsOpened(false); setNotice(""); setError(""); setBusy(false);
+        setToolsOpened(false); setNotice(""); setError(""); setBusy(false);setRefreshing(false);setRefreshAfterSave(false);
         setSearch(""); setCategory("All categories"); setMobile(false);
         setShowDeleted(false); setShowDeletedCredits(false); setShowSuspendedSellers(false);
         setAccountControls(false); setAutoApprovalControls(false); setOrderManagement(false);
@@ -457,8 +452,9 @@ export default function App() {
     fn: () => Promise<unknown>,
     message = "Saved successfully",
   ) => {
-    if (busy) return;
+    if (busy) {setNotice("The previous action is still finishing. Please wait a moment.");return;}
     const expectedAccount = accountId.current;
+    setRefreshAfterSave(false);
     setBusy(true);
     setError("");
     try {
@@ -466,11 +462,12 @@ export default function App() {
       if (accountId.current !== expectedAccount) return;
       setNotice(message);
       setModal(null);
-      await reload();
+      setRefreshAfterSave(true);
+      await reload(true);
     } catch (e) {
       if (accountId.current === expectedAccount) setError((e as Error).message);
     } finally {
-      if (accountId.current === expectedAccount) setBusy(false);
+      if (accountId.current === expectedAccount) {setBusy(false);setRefreshAfterSave(false);}
     }
   };
   const openAccounts = () => {
@@ -800,7 +797,7 @@ export default function App() {
             await command("add_image", { product_id: productId, path });
             setModal(null);
             setNotice("Product photo uploaded");
-            await reload();
+            await reload(true);
           } finally {
             uploading = false;
           }
@@ -2118,15 +2115,12 @@ export default function App() {
         onSubmit={async (p) => {
           if (accountId.current !== session?.user.id) throw new Error("The active account changed. Review this request before submitting.");
           const expectedAccount = accountId.current;
-          const res = p.items?.length > 1 ? await (async()=>{const {data,error}=await db!.rpc("submit_fulfillment_bundle",{payload:p});if(error)throw new Error(error.code==="PGRST202"?"Bundle shipping needs the one-time database update. Ask your administrator to activate bundle support.":error.message);return data;})() : await command("submit_fulfillment", p);
+          p.items?.length > 1 ? await (async()=>{const {data,error}=await db!.rpc("submit_fulfillment_bundle",{payload:p});if(error)throw new Error(error.code==="PGRST202"?"Bundle shipping needs the one-time database update. Ask your administrator to activate bundle support.":error.message);return data;})() : await command("submit_fulfillment", p);
           if (accountId.current !== expectedAccount) return;
-          await reload();
-          const list = await read("fulfillment_requests");
-          setNotice(
-            `Fulfillment submitted: ${list.find((o) => o.id === res.id)?.reference || res.id}`,
-          );
+          setNotice("Fulfillment submitted. Updating your orders…");
           setMatchedLabels([]);
           navigate("My Orders");
+          await reload(true);
         }}
       />
     );
@@ -2822,6 +2816,7 @@ export default function App() {
             <span>{page}</span>
           </div>
           <div className="topbar-right">
+            {refreshing && !loading && <span className="refresh-status" role="status"><span className="spinner" aria-hidden="true"/><span>Updating…</span></span>}
             <ThemeToggle />
             <span className="beta-pill">
               <span />
@@ -2931,10 +2926,10 @@ export default function App() {
           )}
           {toolsOpened && (
             <div hidden={page !== "Depop Tools"}>
-              <DepopTools active={page === "Depop Tools"} onOrdersCompleted={reload} items={rows("fulfillment_items")} variants={rows("product_variants")} products={rows("products")} catalogCodes={rows("product_catalog_codes")} onCatalogMerge={async (codes) => {
+              <DepopTools active={page === "Depop Tools"} onOrdersCompleted={()=>reload(true)} items={rows("fulfillment_items")} variants={rows("product_variants")} products={rows("products")} catalogCodes={rows("product_catalog_codes")} onCatalogMerge={async (codes) => {
                 const {error} = await db!.rpc("merge_catalog_products", {codes});
                 if(error) throw error;
-                await reload();
+                await reload(true);
                 setNotice("Items merged across GPOP. Previous codes remain searchable aliases.");
               }} onCatalogRename={async (changes) => {
                 const { data: saved, error } = await db!.rpc("rename_catalog_products", { changes });
@@ -2945,7 +2940,7 @@ export default function App() {
                   return name ? { ...product, name, listing_title: name } : product;
                 }) }));
                 setNotice("Product names saved across GPOP Fulfillment.");
-                await reload();
+                await reload(true);
                 return saved.names;
               }} labels={rows("shipping_labels")} orders={rows("fulfillment_requests")} profiles={rows("profiles")} seller={!admin} onLabels={(files) => {
                 setMatchedLabels(files);
@@ -2975,7 +2970,7 @@ export default function App() {
         </main>
       </div>
       {modal}
-      {busy && (
+      {busy && !refreshAfterSave && (
         <div className="busy-cover" role="status">
           <div className="spinner" />
           Saving securely…
