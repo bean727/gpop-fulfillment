@@ -131,6 +131,14 @@ it("completes only the labels actually included in a successful PDF download", a
   expect(sequence).toEqual(["download", "complete"]);
   expect(completed).toEqual([["ready"]]);
 });
+it('keeps all 83 shipping pages when only 23 have confirmed item matches, and counts/completes only those 23',async()=>{
+ const labels=Array.from({length:83},(_,i)=>({id:String(i),confirmed:i<23}));
+ const batch=exportContext(labels);await batch.context.exportLabels('combined');
+ expect(batch.built[0]).toEqual(labels.map(l=>l.id));
+ expect(batch.completed[0]).toEqual(labels.slice(0,23).map(l=>l.id));
+ expect(batch.weekly[0]).toEqual(labels.slice(0,23).map(l=>l.id));
+ expect(batch.status.textContent).toContain('60 original label(s) kept without item text');
+});
 it("does not complete orders when PDF generation fails", async () => {
   const { context, sequence, completed } = exportContext([
     { id: "ready", confirmed: true },

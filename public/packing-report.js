@@ -1,5 +1,6 @@
 (function(root){
  'use strict';
+ const shapes=['★','●','■','▲','◆','✚','✿','✦','✩','❖'];
  function summarize(labels,canonical=code=>code,name=item=>item.name||item.desc||item.sku||'Unknown item'){
   const sets=new Map();let packages=0,units=0;
   for(const label of labels){
@@ -37,7 +38,7 @@
   const summary=summarize(labels,canonical,name);
   const missing=summarize(requiredLabels,canonical,name).groups.flatMap(group=>group.items.filter(item=>!item.key.startsWith('code:')).map(item=>item.display));
   if(missing.length)throw Error('No existing code could be matched for: '+[...new Set(missing)].slice(0,5).join(', ')+'. Match these items to the catalog before exporting codes and symbols.');
-  return new Map(summary.groups.filter(group=>group.items.every(item=>item.key.startsWith('code:'))).map((group,index)=>[group.key,'#'+(index+1)]));
+  return new Map(summary.groups.filter(group=>group.items.every(item=>item.key.startsWith('code:'))).map((group,index)=>[group.key,shapes[index%shapes.length]+(index>=shapes.length?Math.floor(index/shapes.length)+1:'')]));
  }
  function compactText(label,symbols,canonical,name){
   const group=summarize([label],canonical,name).groups[0];
@@ -46,13 +47,22 @@
   if(!symbol||group.items.some(item=>!item.key.startsWith('code:')))throw Error('Assign an item code to every item before using codes and symbols.');
   return symbol+'  '+group.text;
  }
+ function compactLines(label,symbols,canonical,name){
+  const group=summarize([label],canonical,name).groups[0];
+  if(!group)return [];
+  const symbol=symbols.get(group.key);
+  if(!symbol||group.items.some(item=>!item.key.startsWith('code:')))throw Error('This label has an item without a matched catalog code.');
+  // Never substitute the summary's aggregated items for a shipping label's items.
+  return label.items.map(item=>symbol+'  '+(canonical?canonical(item.catalogCode):item.catalogCode)+(item.workspaceItem&&item.quantity>1?' x'+item.quantity:''));
+ }
  async function append(doc,labels,lib,options={}){
   const summary=summarize(labels,options.canonical,options.name);
   if(options.markers)for(const group of summary.groups)group.text=options.markers.get(group.key)+'  '+group.text;
-  const regular=await doc.embedFont(lib.StandardFonts.Helvetica),bold=await doc.embedFont(lib.StandardFonts.HelveticaBold),black=lib.rgb(0,0,0);
+  const regular=await doc.embedFont(lib.StandardFonts.Helvetica),bold=await doc.embedFont(lib.StandardFonts.HelveticaBold),symbols=await doc.embedFont(lib.StandardFonts.ZapfDingbats),black=lib.rgb(0,0,0);
   const reportPages=[];let page,y,column=0;
-  const width=(text,font,size)=>{try{return font.widthOfTextAtSize(text,size);}catch{const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=size+'px Arial,sans-serif';return ctx.measureText(text).width;}};
+  const width=(text,font,size)=>{if(shapes.includes(text[0]))return symbols.widthOfTextAtSize(text[0],size)+width(text.slice(1),font,size);try{return font.widthOfTextAtSize(text,size);}catch{const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=size+'px Arial,sans-serif';return ctx.measureText(text).width;}};
   async function text(value,x,y,size=9,font=regular){
+   if(shapes.includes(value[0])){page.drawText(value[0],{x,y,size,font:symbols,color:black});await text(value.slice(1),x+symbols.widthOfTextAtSize(value[0],size),y,size,font);return;}
    try{font.encodeText(value);page.drawText(value,{x,y,size,font,color:black});}
    catch{const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),scale=3;canvas.width=Math.ceil(width(value,font,size)*scale)+6;canvas.height=Math.ceil(size*1.6*scale);ctx.font=(font===bold?'bold ':'')+(size*scale)+'px Arial,sans-serif';ctx.fillStyle='black';ctx.textBaseline='alphabetic';ctx.fillText(value,0,size*scale);const image=await doc.embedPng(canvas.toDataURL('image/png'));page.drawImage(image,{x,y:y-size*.6,width:canvas.width/scale,height:canvas.height/scale});}
   }
@@ -62,8 +72,9 @@
    page=doc.addPage([288,432]);reportPages.push(page);column=0;
    await text('GPOP FULFILLMENT',16,414,8,bold);
    await text('PACKING REPORT',16,397,14,bold);
-   await text(summary.packages+' labels  /  '+summary.groups.length+' unique sets  /  '+summary.units+' units',16,383,8);
-   await text('Based on the shipping labels in this export.',16,371,7);
+   await text(summary.packages+' matched labels  /  '+summary.groups.length+' sets  /  '+summary.units+' units',16,383,8);
+   const uncounted=Math.max(0,(options.totalLabels||summary.packages)-summary.packages);
+   await text(uncounted?options.totalLabels+' shipping pages; '+uncounted+' need item matching (not counted).':'Based on the shipping labels in this export.',16,371,7);
    line(362);await text('ITEM SET',16,350,8,bold);await text('LABELS',twoColumns?103:237,350,8,bold);if(twoColumns){await text('ITEM SET',150,350,8,bold);await text('LABELS',237,350,8,bold);}line(344);y=331;
   }
   async function nextArea(){if(twoColumns&&column===0){column=1;y=331;}else await newPage();}
@@ -93,5 +104,5 @@
   return summary;
  }
  async function build(labels,lib,options){const doc=await lib.PDFDocument.create();doc.setTitle('GPOP packing report');doc.catalog.getOrCreateViewerPreferences().setPrintScaling(lib.PrintScaling.None);await append(doc,labels,lib,options);return doc.save();}
- root.GPOPPackingReport={summarize,resolveCodes,markers,compactText,append,build};
+ root.GPOPPackingReport={summarize,resolveCodes,markers,compactText,compactLines,append,build};
 })(globalThis);

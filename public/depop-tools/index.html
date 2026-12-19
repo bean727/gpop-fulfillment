@@ -314,7 +314,7 @@ dialog{color:#f0f4ff;background:var(--panel);border:1px solid var(--line);border
 <form id="tracking-lookup" class="controls uploads"><label for="tracking-input">Depop tracking number</label><input id="tracking-input" type="search" placeholder="Paste the USPS tracking number" autocomplete="off" spellcheck="false"><button type="submit">Find label</button></form>
 <p id="tracking-result" class="notice" role="status"></p><div id="tracking-choices" class="controls" hidden></div>
 <div class="scroll"><table><thead><tr><th><input type="checkbox" id="select-all" aria-label="Select visible confirmed labels"></th><th><button data-sort="file">Label file</button></th><th><button data-sort="name">Recipient</button></th><th><button data-sort="item">Item</button></th><th><button data-sort="sku">SKU</button></th><th><button data-sort="score">Confidence</button></th><th><button data-sort="status">Status</button></th><th>Actions</th></tr></thead><tbody id="results"></tbody></table></div></section>
-<section class="export"><h2>Export</h2><div class="controls uploads"><button class="primary" id="send-fulfillment" data-export="fulfillment" hidden>Use confirmed labels in fulfillment</button><button data-export="combined">Download combined PDF</button><button data-export="zip">Download ZIP</button><button data-export="selected">Download selected PDF</button><button data-export="csv">Download CSV report</button><button data-export="packing-report">Download packing report PDF</button><button data-export="print">Print confirmed labels</button></div><div class="row uploads"><label><input id="sort-shipping-frequency" type="checkbox"> Print most common items first</label><label><input id="export-code-symbols" type="checkbox"> Use item codes + matching summary symbols instead of names</label></div><p class="muted">Use a numbered symbol (for example #1 B2 + N3) matching the packing summary. Every item needs a code.</p><div class="row"><p id="selection"></p><button id="review-unresolved" type="button" hidden>Review unresolved</button><button id="retry-weekly-report" type="button" hidden>Retry saving weekly totals</button><button id="retry-workspace-completion" type="button" hidden>Retry order completion</button></div><p>Use your original label paper size and print at Actual size or 100%. Combined PDFs and printouts end with a packing report. The report-only download uses selected labels, or all ready labels if none are selected.</p></section>
+<section class="export"><h2>Export</h2><div class="controls uploads"><button class="primary" id="send-fulfillment" data-export="fulfillment" hidden>Use confirmed labels in fulfillment</button><button data-export="combined">Download combined PDF</button><button data-export="zip">Download ZIP</button><button data-export="selected">Download selected PDF</button><button data-export="csv">Download CSV report</button><button data-export="packing-report">Download packing report PDF</button><button data-export="print">Print labels</button></div><div class="row uploads"><label><input id="sort-shipping-frequency" type="checkbox"> Print most common items first</label><label><input id="export-code-symbols" type="checkbox"> Use item codes + matching summary symbols instead of names</label></div><p class="muted">Each shipping label stays separate, with one line per item. A matching shape (star, circle, square, and more) identifies its set on the final summary. Every item needs a code.</p><div class="row"><p id="selection"></p><button id="review-unresolved" type="button" hidden>Review unresolved</button><button id="retry-weekly-report" type="button" hidden>Retry saving weekly totals</button><button id="retry-workspace-completion" type="button" hidden>Retry order completion</button></div><p>Use your original label paper size and print at Actual size or 100%. Combined PDFs and printouts keep every non-excluded shipping page and end with a packing report. Unmatched originals keep their original appearance and need item review; they are not counted in the summary or completed as GPOP orders. Duplicates stay excluded. The report-only download uses selected labels, or all ready labels if none are selected.</p></section>
 </div>
 <section class="printer-panel" id="box-tool" role="tabpanel" aria-labelledby="box-tab" tabindex="0" hidden>
 <iframe id="box-printer" title="Box Label Printer" sandbox="allow-scripts allow-modals"></iframe>
@@ -2061,7 +2061,7 @@ function render() {
     cell.colSpan=8; row.append(cell); rows.push(row);
   }
   $('results').replaceChildren(...rows);
-  $('selection').textContent=data.selected.size+' selected · '+labels.filter(canExport).length+' ready to export';
+  $('selection').textContent=data.selected.size+' selected · '+data.labels.filter(l=>!l.excluded&&!l.activeDuplicate).length+' shipping pages in combined PDF · '+data.labels.filter(canExport).length+' item-matched labels counted in the summary';
   const unresolved=labels.filter(unresolvedLabel).length;
   $('review-unresolved').hidden=!unresolved;
   $('review-unresolved').textContent='Review unresolved ('+unresolved+')';
@@ -2323,7 +2323,7 @@ for (const input of document.querySelectorAll('[data-setting]')) {
   });
 }
 function packingText(l,items,settings) {
-  if(settings.packingMarkers){const text=GPOPPackingReport.compactText({...l,items},settings.packingMarkers,canonicalCode,catalogName);return text?[text]:[];}
+  if(settings.packingMarkers)return GPOPPackingReport.compactLines({...l,items},settings.packingMarkers,canonicalCode,catalogName);
   const mode=l.mode || settings.mode;
   const quantity=items.reduce((sum,item)=>sum+(item.workspaceItem?item.quantity:1),0);
   const count=settings.quantity && quantity ? quantity+' item(s)' : '';
@@ -2524,11 +2524,12 @@ async function buildPDF(labels,settings,op,includeReport=false) {
     cancelled(op);
     working('Preparing label '+(i+1)+' of '+labels.length+'…',i,labels.length);
     await tick();
-    try { await appendLabel(doc,l,l.items,settings); }
+    const before=doc.getPageCount();
+    try { if(l.originalOnly){const source=l.source.pdfLib?await l.source.pdfLib:await lib.PDFDocument.load(l.source.bytes);const [original]=await doc.copyPages(source,[l.n-1]);doc.addPage(original);}else await appendLabel(doc,l,l.items,settings);if(doc.getPageCount()!==before+1)throw Error('A shipping label page could not be preserved.'); }
     catch(error) { throw Error(l.source.name+' · page '+l.n+' — '+error.message); }
   }
   cancelled(op);
-  if(includeReport)await GPOPPackingReport.append(doc,labels,lib,{canonical:canonicalCode,name:catalogName,markers:settings.packingMarkers,check:()=>cancelled(op)});
+  if(includeReport)await GPOPPackingReport.append(doc,labels.filter(l=>!l.originalOnly),lib,{canonical:canonicalCode,name:catalogName,markers:settings.packingMarkers,totalLabels:settings.reportTotal,check:()=>cancelled(op)});
   const bytes=await doc.save();
   cancelled(op); return bytes;
 }
@@ -2780,6 +2781,7 @@ async function exportLabels(kind,single=null) {
     return;
   }
   let labels=single?(canExport(single)?[single]:[]):data.labels.filter(l=>canExport(l) && (kind==='selected'?data.selected.has(l.id):['fulfillment','packing-report'].includes(kind)?!data.selected.size||data.selected.has(l.id):true));
+  if(!single && (kind==='combined'||kind==='print'))labels=data.labels.filter(l=>!l.excluded&&!l.activeDuplicate).map(l=>canExport(l)?l:{...l,originalOnly:true});
   if(kind==='fulfillment') labels=labels.filter(l=>!l.workspaceLabelId);
   if (!single && $('sort-shipping-frequency').checked) labels=sortLabelsByFrequency(labels);
   if (!labels.length) {
@@ -2787,7 +2789,7 @@ async function exportLabels(kind,single=null) {
     (single?$('preview-message'):$('activity')).textContent=message;
     return;
   }
-  if (!single && kind!=='selected') {
+  if (!single && !['selected','combined','print'].includes(kind)) {
     const unresolved=data.labels.filter(unresolvedLabel);
     if (unresolved.length) {
       const unmatched=unresolved.filter(l=>l.status==='Unmatched').length;
@@ -2801,15 +2803,16 @@ async function exportLabels(kind,single=null) {
   }
   let viewer=null;
   try { if (kind==='print') viewer=printWindow(); } catch(error) { $('activity').textContent=error.message; return; }
-  const settings={...prefs};
+  const settings={...prefs,reportTotal:kind==='packing-report'&&!data.selected.size?data.labels.filter(l=>!l.excluded&&!l.activeDuplicate).length:labels.length};
+  const matchedLabels=labels.filter(l=>!l.originalOnly);
   if(kind!=='fulfillment' && $('export-code-symbols').checked){
-    try{const ready=data.labels.filter(canExport);GPOPPackingReport.resolveCodes(ready,{...defaultCatalog.names,...Object.fromEntries(editedCatalogNames)},canonicalCode,defaultCatalog.aliases,catalogName);settings.packingMarkers=GPOPPackingReport.markers(ready,canonicalCode,catalogName,labels);}
+    try{const ready=data.labels.filter(canExport);GPOPPackingReport.resolveCodes(ready,{...defaultCatalog.names,...Object.fromEntries(editedCatalogNames)},canonicalCode,defaultCatalog.aliases,catalogName);settings.packingMarkers=GPOPPackingReport.markers(ready,canonicalCode,catalogName,matchedLabels);}
     catch(error){if(viewer&&!viewer.closed)viewer.close();$('activity').textContent=error.message;return;}
   }
   await run(async op=>{
     try {
       if(kind==='packing-report'){
-        const bytes=await GPOPPackingReport.build(labels,ensure('PDFLib','pdf-lib'),{canonical:canonicalCode,name:catalogName,markers:settings.packingMarkers,check:()=>cancelled(op)});
+        const bytes=await GPOPPackingReport.build(labels,ensure('PDFLib','pdf-lib'),{canonical:canonicalCode,name:catalogName,markers:settings.packingMarkers,totalLabels:settings.reportTotal,check:()=>cancelled(op)});
         cancelled(op);download(bytes,'gpop-packing-report.pdf','application/pdf');$('activity').textContent='Packing report downloaded. Fulfillment orders were left unchanged.';return;
       }
       if (kind==='fulfillment') {
@@ -2846,7 +2849,7 @@ async function exportLabels(kind,single=null) {
         }
         cancelled(op);
         working('Assembling ZIP…');
-        zip.file('gpop-packing-report.pdf',await GPOPPackingReport.build(labels,ensure('PDFLib','pdf-lib'),{canonical:canonicalCode,name:catalogName,markers:settings.packingMarkers,check:()=>cancelled(op)}));
+        zip.file('gpop-packing-report.pdf',await GPOPPackingReport.build(labels,ensure('PDFLib','pdf-lib'),{canonical:canonicalCode,name:catalogName,markers:settings.packingMarkers,totalLabels:settings.reportTotal,check:()=>cancelled(op)}));
         const blob=await zip.generateAsync({type:'blob'},()=>cancelled(op));
         cancelled(op); download(blob,'depop-shipping-labels.zip','application/zip');
       } else {
@@ -2856,10 +2859,11 @@ async function exportLabels(kind,single=null) {
           openPrint(viewer,bytes);
         } else download(bytes,single?filename(single):kind==='selected'?'depop-selected-labels.pdf':'depop-shipping-labels.pdf','application/pdf');
       }
-      $('activity').textContent=viewer?'Print-ready PDF opened.':labels.length+' label(s) ready to download.';
+      const unknown=labels.length-matchedLabels.length;
+      $('activity').textContent=(viewer?'Print-ready PDF opened. ':labels.length+' shipping label page(s) downloaded. ')+(unknown?unknown+' original label(s) kept without item text; review their item matches. Summary totals cover only the '+matchedLabels.length+' matched labels.':'');
       if (single) $('preview-message').textContent='Label ready to download.';
-      if (!viewer) await completeWorkspaceDownload(labels);
-      await saveWeeklySales(labels);
+      if (!viewer) await completeWorkspaceDownload(matchedLabels);
+      await saveWeeklySales(matchedLabels);
     } catch (error) {
       if (viewer && !viewer.closed) viewer.close();
       if (single) $('preview-message').textContent=op.cancelled?'Export cancelled.':'Export failed. '+error.message;
