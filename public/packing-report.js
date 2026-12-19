@@ -19,7 +19,7 @@
   }
   return {packages,units,groups:[...sets.values()].sort((a,b)=>b.packages-a.packages||a.text.localeCompare(b.text,'en',{numeric:true}))};
  }
- function resolveCodes(labels,names,canonical=code=>code){
+ function resolveCodes(labels,names,canonical=code=>code,aliases=[],displayName=()=> ''){
   const normalize=value=>String(value||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
   const known=new Map(Object.entries(names).map(([code,name])=>[code.toUpperCase(),{code,name}]));
   for(const label of labels)for(const item of label.items||[]){
@@ -27,8 +27,9 @@
    const sku=known.get(String(item.sku||'').trim().toUpperCase());
    if(sku){item.catalogCode=canonical(sku.code);continue;}
    const candidates=new Set();
-   const texts=[item.workspaceName,item.name,item.desc].map(normalize).filter(Boolean);
+   const texts=[item.workspaceName,item.name,item.desc,displayName(item)].map(normalize).filter(Boolean);
    for(const {code,name} of known.values())if(texts.includes(normalize(name)))candidates.add(canonical(code));
+   for(const [description,size,code] of aliases)if(texts.includes(normalize(description))&&(!size||normalize(size)===normalize(item.size)))candidates.add(canonical(code));
    if(candidates.size===1)item.catalogCode=[...candidates][0];
   }
  }

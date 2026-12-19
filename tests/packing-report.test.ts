@@ -24,6 +24,12 @@ it('does not block selected coded labels because another ready label has no code
  expect(report.compactText(included,markers)).toBe('#1  B2');
  expect(()=>report.markers([included,other])).toThrow('Uncoded');
 });
+it('reuses confirmed listing title aliases even when the shared catalog name is different',()=>{
+ const labels=[{items:[{desc:'Rose Gold Iced Out Stainless Steel Quartz Watch\nFull listing details'},{desc:'Silver Iced Out Stainless Steel Quartz Watch'}]}];
+ const aliases=[['Rose Gold Iced Out Stainless Steel Quartz Watch','','W4'],['Silver Iced Out Stainless Steel Quartz Watch','','W1']];
+ report.resolveCodes(labels,{W4:'Rose gold-tone watch',W1:'Silver square watch'},undefined,aliases,(item:any)=>item.desc.split('\n')[0]);
+ expect(labels[0].items.map((i:any)=>i.catalogCode)).toEqual(['W4','W1']);
+});
 it('renders a codes-and-symbols packing summary as a valid PDF',async()=>{
  const labels=[{items:[item('B2'),item('N3')]}];
  const bytes=await report.build(labels,PDFLib,{markers:report.markers(labels)});
