@@ -349,4 +349,16 @@ it("persists admin-only weekly item totals and counts known labels and orders on
  expect((await record([{...entry,key:'c'.repeat(64)}])).added).toBe(0);
  expect((await row('select count(*)::int n from public.packing_sales')).n).toBe(before+1);
  await identity(seller);await pg.exec('set role authenticated');try{expect((await pg.query('select * from public.packing_sales')).rows).toEqual([]);}finally{await pg.exec('reset role');await identity(admin);}
+ await pg.exec(sql('202612180003_sales_insights'));
+ const insights=async()=>(await pg.query<any>('select public.weekly_sales_insights($1::date) result',[week])).rows[0].result;
+ await record([{key:'d'.repeat(64),sale_day:'2026-12-09',items:[{code:'B2',name:'Bracelet',quantity:10}]}]);
+ await pg.query("update public.packing_sales set sold_on='2026-12-18' where label_key=$1",['order:'+order.id]);
+ const extra=await insights();expect(extra.weeks).toHaveLength(12);
+ expect(extra.weeks.at(-1).week_start).toBe(week);
+ expect(extra.weeks.at(-2).units).toBeGreaterThanOrEqual(10);
+ expect(extra.sellers.find((s:any)=>s.id===seller).units).toBeGreaterThanOrEqual(f.payload.quantity);
+ expect(extra.unassigned_orders).toBeGreaterThanOrEqual(1);
+ const raw=await row("select coalesce(sum((i->>'quantity')::int),0)::int units from public.packing_sales s cross join lateral jsonb_array_elements(s.items)i where sold_on>='2026-12-14' and sold_on<'2026-12-21'");
+ expect(extra.weeks.at(-1).units).toBe(raw.units);
+ await identity(seller);await expect(insights()).rejects.toThrow('Administrator');await identity(admin);
 });

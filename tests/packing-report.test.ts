@@ -4,6 +4,20 @@ import * as PDFLib from 'pdf-lib';
 const root:any={};new Function('globalThis',readFileSync(new URL('../public/packing-report.js',import.meta.url),'utf8'))(root);
 const report=root.GPOPPackingReport;
 const item=(code:string,quantity=1)=>({catalogCode:code,workspaceItem:true,quantity});
+it('uses matching numbered symbols for exact sets, including quantities, across export subsets',()=>{
+ const labels=[{items:[item('B2')]},{items:[item('N3'),item('B2')]},{items:[item('B2',2)]},{items:[item('B2'),item('N3')]}];
+ const markers=report.markers(labels);
+ expect(report.compactText(labels[1],markers)).toBe('#1  B2 + N3');
+ expect(report.compactText(labels[3],markers)).toBe('#1  B2 + N3');
+ expect(report.compactText(labels[0],markers)).toBe('#2  B2');
+ expect(report.compactText(labels[2],markers)).toBe('#3  B2 x2');
+ expect(()=>report.markers([{items:[{name:'Uncoded item'}]}])).toThrow('Assign an item code');
+});
+it('renders a codes-and-symbols packing summary as a valid PDF',async()=>{
+ const labels=[{items:[item('B2'),item('N3')]}];
+ const bytes=await report.build(labels,PDFLib,{markers:report.markers(labels)});
+ expect((await PDFLib.PDFDocument.load(bytes)).getPageCount()).toBe(1);
+});
 it('groups exact combinations regardless of item order and keeps quantities distinct',()=>{
  const result=report.summarize([{items:[item('B2')]},{items:[item('B2')]},{items:[item('B2'),item('N3')]},{items:[item('N3'),item('B2')]},{items:[item('B2',2)]}]);
  expect(result.packages).toBe(5);expect(result.units).toBe(8);

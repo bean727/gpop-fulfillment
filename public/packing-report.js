@@ -19,8 +19,21 @@
   }
   return {packages,units,groups:[...sets.values()].sort((a,b)=>b.packages-a.packages||a.text.localeCompare(b.text,'en',{numeric:true}))};
  }
+ function markers(labels,canonical,name){
+  const summary=summarize(labels,canonical,name);
+  if(summary.groups.some(group=>group.items.some(item=>!item.key.startsWith('code:'))))throw Error('Assign an item code to every item before using codes and symbols.');
+  return new Map(summary.groups.map((group,index)=>[group.key,'#'+(index+1)]));
+ }
+ function compactText(label,symbols,canonical,name){
+  const group=summarize([label],canonical,name).groups[0];
+  if(!group)return '';
+  const symbol=symbols.get(group.key);
+  if(!symbol||group.items.some(item=>!item.key.startsWith('code:')))throw Error('Assign an item code to every item before using codes and symbols.');
+  return symbol+'  '+group.text;
+ }
  async function append(doc,labels,lib,options={}){
   const summary=summarize(labels,options.canonical,options.name);
+  if(options.markers)for(const group of summary.groups)group.text=options.markers.get(group.key)+'  '+group.text;
   const regular=await doc.embedFont(lib.StandardFonts.Helvetica),bold=await doc.embedFont(lib.StandardFonts.HelveticaBold),black=lib.rgb(0,0,0);
   const reportPages=[];let page,y,column=0;
   const width=(text,font,size)=>{try{return font.widthOfTextAtSize(text,size);}catch{const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=size+'px Arial,sans-serif';return ctx.measureText(text).width;}};
@@ -65,5 +78,5 @@
   return summary;
  }
  async function build(labels,lib,options){const doc=await lib.PDFDocument.create();doc.setTitle('GPOP packing report');doc.catalog.getOrCreateViewerPreferences().setPrintScaling(lib.PrintScaling.None);await append(doc,labels,lib,options);return doc.save();}
- root.GPOPPackingReport={summarize,append,build};
+ root.GPOPPackingReport={summarize,markers,compactText,append,build};
 })(globalThis);

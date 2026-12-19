@@ -22,6 +22,8 @@ function exportContext(
   const reports:string[][]=[];
   const weekly:string[][]=[];
   const reportFlags:boolean[]=[];
+  const codeSymbols={checked:false};
+  const exportSettings:any[]=[];
   const context = {
     operation: null,
     data: { labels, selected: new Set(selected), sales: [] },
@@ -30,7 +32,7 @@ function exportContext(
     canonicalCode:(code:string)=>code,
     catalogName:(item:any)=>item.name,
     ensure:()=>({}),
-    GPOPPackingReport:{build:async(items:{id:string}[])=>{reports.push(items.map(i=>i.id));return new TextEncoder().encode('%PDF-report');}},
+    GPOPPackingReport:{markers:()=>new Map([['set','#1']]),build:async(items:{id:string}[])=>{reports.push(items.map(i=>i.id));return new TextEncoder().encode('%PDF-report');}},
     window: { confirm: () => true },
     download: () => {
       sequence.push("download");
@@ -39,7 +41,7 @@ function exportContext(
       sequence.push("complete");
       completed.push(items.map((item) => item.id));
     },
-    $: () => status,
+    $: (id:string) => id==='export-code-symbols'?codeSymbols:status,
     canExport: (label: { confirmed: boolean }) => label.confirmed,
     unresolvedLabel: () => false,
     run: async (task: (op: object) => Promise<void>) => task({}),
@@ -48,6 +50,7 @@ function exportContext(
     updateIndividual: () => {},
     filename: (label: { id: string }) => label.id + ".pdf",
     buildPDF: async (items: { id: string }[], _settings?:unknown, _op?:unknown, includeReport=false) => {
+      exportSettings.push(_settings);
       reportFlags.push(includeReport);
       built.push(items.map((item) => item.id));
       return new TextEncoder().encode("%PDF-1.7\n" + items[0].id);
@@ -67,6 +70,8 @@ function exportContext(
     reports,
     weekly,
     reportFlags,
+    codeSymbols,
+    exportSettings,
   };
 }
 it("hands each confirmed package to fulfillment as its own PDF and skips unresolved labels", async () => {
@@ -90,6 +95,11 @@ it("hands each confirmed package to fulfillment as its own PDF and skips unresol
   ]);
   expect(buffers).toHaveLength(2);
   expect(new TextDecoder().decode(message.files[0].buffer)).toContain("%PDF-");
+});
+it('applies the optional symbol plan only when enabled for downloads, preserving fulfillment uploads',async()=>{
+ const normal=exportContext([{id:'one',confirmed:true}]);await normal.context.exportLabels('combined');expect(normal.exportSettings[0].packingMarkers).toBeUndefined();
+ const compact=exportContext([{id:'one',confirmed:true}]);compact.codeSymbols.checked=true;await compact.context.exportLabels('combined');expect(compact.exportSettings[0].packingMarkers.get('set')).toBe('#1');
+ const upload=exportContext([{id:'one',confirmed:true}]);upload.codeSymbols.checked=true;await upload.context.exportLabels('fulfillment');expect(upload.exportSettings[0].packingMarkers).toBeUndefined();
 });
 it("sends only selected confirmed packages when a selection exists", async () => {
   const { context, built } = exportContext(
