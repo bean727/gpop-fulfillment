@@ -11,7 +11,18 @@ it('uses matching numbered symbols for exact sets, including quantities, across 
  expect(report.compactText(labels[3],markers)).toBe('#1  B2 + N3');
  expect(report.compactText(labels[0],markers)).toBe('#2  B2');
  expect(report.compactText(labels[2],markers)).toBe('#3  B2 x2');
- expect(()=>report.markers([{items:[{name:'Uncoded item'}]}])).toThrow('Assign an item code');
+ expect(()=>report.markers([{items:[{name:'Uncoded item'}]}])).toThrow('No existing code could be matched for: Uncoded item');
+});
+it('recovers existing codes from exact catalog names and SKUs without guessing ambiguous items',()=>{
+ const labels=[{items:[{workspaceName:'  Silver watch  '},{sku:'n3'},{name:'Bracelet'},{name:'Unknown'},{name:'Merged item'}]}];
+ report.resolveCodes(labels,{W2:'Silver watch',N3:'Chain',B1:'Bracelet',B2:'Bracelet',B3:'Merged item',B13:'Merged item'},(code:string)=>code==='B13'?'B3':code);
+ expect(labels[0].items.map((i:any)=>i.catalogCode)).toEqual(['W2','N3',undefined,undefined,'B3']);
+});
+it('does not block selected coded labels because another ready label has no code',()=>{
+ const included={items:[item('B2')]},other={items:[{name:'Uncoded'}]};
+ const markers=report.markers([included,other],undefined,undefined,[included]);
+ expect(report.compactText(included,markers)).toBe('#1  B2');
+ expect(()=>report.markers([included,other])).toThrow('Uncoded');
 });
 it('renders a codes-and-symbols packing summary as a valid PDF',async()=>{
  const labels=[{items:[item('B2'),item('N3')]}];

@@ -2794,7 +2794,7 @@ async function exportLabels(kind,single=null) {
   try { if (kind==='print') viewer=printWindow(); } catch(error) { $('activity').textContent=error.message; return; }
   const settings={...prefs};
   if(kind!=='fulfillment' && $('export-code-symbols').checked){
-    try{settings.packingMarkers=GPOPPackingReport.markers(data.labels.filter(canExport),canonicalCode,catalogName);}
+    try{const ready=data.labels.filter(canExport);GPOPPackingReport.resolveCodes(ready,{...defaultCatalog.names,...Object.fromEntries(editedCatalogNames)},canonicalCode);settings.packingMarkers=GPOPPackingReport.markers(ready,canonicalCode,catalogName,labels);}
     catch(error){if(viewer&&!viewer.closed)viewer.close();$('activity').textContent=error.message;return;}
   }
   await run(async op=>{

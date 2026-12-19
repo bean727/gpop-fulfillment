@@ -19,10 +19,24 @@
   }
   return {packages,units,groups:[...sets.values()].sort((a,b)=>b.packages-a.packages||a.text.localeCompare(b.text,'en',{numeric:true}))};
  }
- function markers(labels,canonical,name){
+ function resolveCodes(labels,names,canonical=code=>code){
+  const normalize=value=>String(value||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+  const known=new Map(Object.entries(names).map(([code,name])=>[code.toUpperCase(),{code,name}]));
+  for(const label of labels)for(const item of label.items||[]){
+   if(item.catalogCode){item.catalogCode=canonical(String(item.catalogCode).trim().toUpperCase());continue;}
+   const sku=known.get(String(item.sku||'').trim().toUpperCase());
+   if(sku){item.catalogCode=canonical(sku.code);continue;}
+   const candidates=new Set();
+   const texts=[item.workspaceName,item.name,item.desc].map(normalize).filter(Boolean);
+   for(const {code,name} of known.values())if(texts.includes(normalize(name)))candidates.add(canonical(code));
+   if(candidates.size===1)item.catalogCode=[...candidates][0];
+  }
+ }
+ function markers(labels,canonical,name,requiredLabels=labels){
   const summary=summarize(labels,canonical,name);
-  if(summary.groups.some(group=>group.items.some(item=>!item.key.startsWith('code:'))))throw Error('Assign an item code to every item before using codes and symbols.');
-  return new Map(summary.groups.map((group,index)=>[group.key,'#'+(index+1)]));
+  const missing=summarize(requiredLabels,canonical,name).groups.flatMap(group=>group.items.filter(item=>!item.key.startsWith('code:')).map(item=>item.display));
+  if(missing.length)throw Error('No existing code could be matched for: '+[...new Set(missing)].slice(0,5).join(', ')+'. Match these items to the catalog before exporting codes and symbols.');
+  return new Map(summary.groups.filter(group=>group.items.every(item=>item.key.startsWith('code:'))).map((group,index)=>[group.key,'#'+(index+1)]));
  }
  function compactText(label,symbols,canonical,name){
   const group=summarize([label],canonical,name).groups[0];
@@ -78,5 +92,5 @@
   return summary;
  }
  async function build(labels,lib,options){const doc=await lib.PDFDocument.create();doc.setTitle('GPOP packing report');doc.catalog.getOrCreateViewerPreferences().setPrintScaling(lib.PrintScaling.None);await append(doc,labels,lib,options);return doc.save();}
- root.GPOPPackingReport={summarize,markers,compactText,append,build};
+ root.GPOPPackingReport={summarize,resolveCodes,markers,compactText,append,build};
 })(globalThis);

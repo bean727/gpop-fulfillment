@@ -32,7 +32,7 @@ function exportContext(
     canonicalCode:(code:string)=>code,
     catalogName:(item:any)=>item.name,
     ensure:()=>({}),
-    GPOPPackingReport:{markers:()=>new Map([['set','#1']]),build:async(items:{id:string}[])=>{reports.push(items.map(i=>i.id));return new TextEncoder().encode('%PDF-report');}},
+    defaultCatalog:{names:{}},editedCatalogNames:new Map(),GPOPPackingReport:{resolveCodes:()=>{},markers:()=>new Map([['set','#1']]),build:async(items:{id:string}[])=>{reports.push(items.map(i=>i.id));return new TextEncoder().encode('%PDF-report');}},
     window: { confirm: () => true },
     download: () => {
       sequence.push("download");
