@@ -53,6 +53,7 @@ import { AppearanceSettings, ThemeToggle } from "./Theme";
 import ListingPhoto from "./ListingPhoto";
 import LabelStorageCheck from "./LabelStorageCheck";
 import SellerAutoApproval from "./SellerAutoApproval";
+import SellerNameEditor from "./SellerNameEditor";
 import SellerPaymentTerms from "./SellerPaymentTerms";
 import CreditRequestActions, {
   paymentStatus,
@@ -2248,6 +2249,14 @@ export default function App() {
                 <small>{p.allow_uncredited_items ? "Uncredited shipping allowed · no credits charged" : "Uncredited shipping disabled"}</small>
               </div>
               <div className="button-row">
+                <button className="secondary" onClick={()=>setModal(<Modal title="Edit seller name" close={()=>setModal(null)}><SellerNameEditor seller={p} onSave={async name=>{
+                  const expectedAccount=accountId.current;
+                  const {data:saved,error}=await db!.rpc('rename_seller',{seller_id:p.id,display_name:name,expected_name:p.name||''});
+                  if(error)throw error;
+                  if(accountId.current!==expectedAccount)return;
+                  setData(current=>({...current,profiles:(current.profiles||[]).map(person=>person.id===saved.id?{...person,name:saved.name}:person)}));
+                  setModal(null);setNotice('Seller name updated throughout GPOP.');
+                }}/></Modal>)}>Edit name</button>
                 <button
                   className="secondary"
                   disabled={!accountControls}
