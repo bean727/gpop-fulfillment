@@ -3252,7 +3252,7 @@ function FulfillmentForm({
               <option value="">Select a product</option>
               {selectedChoice && !choices.some((choice) => choice.id === vid) && <option value={selectedChoice.id}>{selectedChoice.name} · selected</option>}
               {choices.map((choice) => <option key={choice.id} value={choice.id} disabled={choice.available < 1}>
-                {choice.name} · {uncredited ? choice.stockTracked ? `${choice.available} units available` : "∞ · no stock limit" : `${choice.available} credits available`}
+                {choice.name} · {uncredited ? choice.stockTracked ? `${choice.available} units available` : "∞" : `${choice.available} credits available`}
               </option>)}
             </select>
           </Field>
@@ -3263,7 +3263,7 @@ function FulfillmentForm({
         )}
         {step === 2 && (
           <>
-            <Field label={uncredited ? selectedVariant && selectedVariant.track_stock!==false ? `Quantity (${available} units available)` : "Quantity (∞ · no stock limit)" : `Quantity (${available} credits available)`}>
+            <Field label={uncredited ? selectedVariant && selectedVariant.track_stock!==false ? `Quantity (${available} units available)` : "Quantity (∞)" : `Quantity (${available} credits available)`}>
               <input
                 type="number"
                 min="1"
@@ -3275,7 +3275,7 @@ function FulfillmentForm({
                 }}
               />
             </Field>
-            {bundleItems.map((item,index)=>{const choice=bundleChoices.find(c=>c.id===item.vid);return <Field key={item.key} label={`Item ${index+2}: ${choice?.name} (${uncredited && !choice?.stockTracked ? "∞ · no stock limit" : `${choice?.available || 0} available`})`}><input type="number" min="1" max={choice?.available||0} value={item.quantity} onChange={e=>updateBundle(item.key,{quantity:Number(e.target.value)})} /></Field>;})}
+            {bundleItems.map((item,index)=>{const choice=bundleChoices.find(c=>c.id===item.vid);return <Field key={item.key} label={`Item ${index+2}: ${choice?.name} (${uncredited && !choice?.stockTracked ? "∞" : `${choice?.available || 0} available`})`}><input type="number" min="1" max={choice?.available||0} value={item.quantity} onChange={e=>updateBundle(item.key,{quantity:Number(e.target.value)})} /></Field>;})}
             <p className="muted">
               {uncredited ? "Credits stay unchanged. Tracked stock is reserved until this request is shipped or canceled." : "One credit covers one unit of this specific product."}
             </p>
