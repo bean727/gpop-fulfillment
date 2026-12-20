@@ -33,3 +33,17 @@ it('protects concurrent edits, enforces length, and permits blank names and susp
  await pg.query('update public.profiles set suspended=true where id=$1',[seller]);
  expect(await rename('','New Seller')).toEqual({id:seller,name:''});
 });
+it('allows only admins to promote accounts, protects their own role, and reserves password auditing for the server',async()=>{
+ await pg.exec("create role service_role;create table auth.users(id uuid primary key,email_confirmed_at timestamptz);alter table public.administrator_audit_logs add column created_at timestamptz default now()");
+ await pg.query('insert into auth.users values($1,now()),($2,now())',[admin,seller]);
+ await pg.query('update public.profiles set suspended=false where id=$1',[seller]);
+ await pg.exec(readFileSync(new URL('../supabase/migrations/202612180007_account_access.sql',import.meta.url),'utf8'));
+ const role=async(id:string,value:string,expected:string)=>pg.query('select public.set_account_role($1,$2,$3)',[id,value,expected]);
+ await identity(seller);await expect(role(seller,'admin','seller')).rejects.toThrow('Administrator');
+ await identity(admin);await expect(role(admin,'seller','admin')).rejects.toThrow('own administrator');
+ await role(seller,'admin','seller');expect((await pg.query('select role from public.profiles where id=$1',[seller])).rows[0].role).toBe('admin');
+ await expect(role(seller,'seller','seller')).rejects.toThrow('role changed');await role(seller,'seller','admin');
+ await pg.exec('set role authenticated');await expect(pg.query("select public.account_password_event($1,$2,'password_changed')",[admin,seller])).rejects.toThrow('permission denied');await pg.exec('reset role');
+ await pg.query("select public.account_password_event($1,$2,'password_change_attempt')",[admin,seller]);
+ await expect(pg.query("select public.account_password_event($1,$2,'password_changed')",[seller,admin])).rejects.toThrow('Administrator');
+});

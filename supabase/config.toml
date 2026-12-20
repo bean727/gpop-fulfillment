@@ -23,3 +23,7 @@ verify_jwt = false
 
 [functions.label-share]
 verify_jwt = false
+
+# The handler verifies the bearer session and administrator role with Supabase.
+[functions.manage-account]
+verify_jwt = false

@@ -53,6 +53,7 @@ import { AppearanceSettings, ThemeToggle } from "./Theme";
 import ListingPhoto from "./ListingPhoto";
 import LabelStorageCheck from "./LabelStorageCheck";
 import SellerAutoApproval from "./SellerAutoApproval";
+import AccountAccessEditor from "./AccountAccessEditor";
 import StockTrackingEditor from "./StockTrackingEditor";
 import SellerNameEditor from "./SellerNameEditor";
 import SellerPaymentTerms from "./SellerPaymentTerms";
@@ -273,6 +274,8 @@ export default function App() {
   const profile = data.profiles?.find((p) => p.id === session?.user.id),
     admin = profile?.role === "admin";
   const nav=admin?adminNav:sellerNav;
+  const [sellerRemovalReady,setSellerRemovalReady]=useState(false);
+  useEffect(()=>{let active=true;setSellerRemovalReady(false);if(admin&&db)void db.rpc('account_access_capabilities').then(({data})=>{if(active)setSellerRemovalReady(data?.remove_sellers===true);});return()=>{active=false;};},[admin,session?.user.id]);
   const defaultBookmarks=admin?["Overview","Inventory","Sellers","Fulfillment"]:["Dashboard","Browse Products","My Credits","My Orders"];
   const {bookmarks,setBookmarks}=useNavBookmarks(session?.user.id||"signed-out",admin?"admin":"seller",nav.map(([route])=>route),defaultBookmarks);
   const rows = (t: string) => (data[t] || []).filter((row) => t !== "products" || !row.merged_into);
@@ -486,6 +489,18 @@ export default function App() {
   };
   const act = (a: string, p: Row, msg?: string) =>
     run(() => command(a, p), msg);
+  const accountAccess=(person:Row)=>{
+    let expectedRole=person.role;
+    const expectedAccount=accountId.current;
+    setModal(<Modal title="Account access" close={()=>setModal(null)}><AccountAccessEditor person={person} self={person.id===session?.user.id} onRole={async role=>{
+      const {error}=await db!.rpc('set_account_role',{target_id:person.id,new_role:role,expected_role:expectedRole});if(error)throw error;
+      expectedRole=role;if(accountId.current===expectedAccount)await reload(true);
+    }} onPassword={async password=>{
+      const {data,error}=await db!.functions.invoke('manage-account',{body:{action:'set_password',user_id:person.id,password}});
+      if(error){let message=error.message;try{message=(await error.context.json()).error||message;}catch{}throw Error(message);}
+      if(!data?.ok)throw Error(data?.error||'Password could not be changed.');
+    }}/></Modal>);
+  };
   const variant = (id: string) =>
     rows("product_variants").find((x) => x.id === id);
   const product = (id: string) => rows("products").find((x) => x.id === id);
@@ -2250,6 +2265,7 @@ export default function App() {
                 <small>{p.allow_uncredited_items ? "Uncredited shipping allowed · no credits charged" : "Uncredited shipping disabled"}</small>
               </div>
               <div className="button-row">
+                <button className="secondary" onClick={()=>accountAccess(p)}>Account access</button>
                 <button className="secondary" onClick={()=>setModal(<Modal title="Edit seller name" close={()=>setModal(null)}><SellerNameEditor seller={p} onSave={async name=>{
                   const expectedAccount=accountId.current;
                   const {data:saved,error}=await db!.rpc('rename_seller',{seller_id:p.id,display_name:name,expected_name:p.name||''});
@@ -2390,7 +2406,7 @@ export default function App() {
                 >
                   View history
                 </button>
-                <button onClick={()=>setModal(<Modal title="Remove seller?" close={()=>setModal(null)}><p>Remove {p.name||p.email} from GPOP? Their access and invitations will be revoked, and their suspension history will be permanently cleared. Orders, payments and credits remain privately in your admin records.</p><div className="form-actions"><button className="secondary" onClick={()=>setModal(null)}>Go back</button><button className="primary" disabled={busy} onClick={()=>void run(async()=>{const {error}=await db!.rpc('remove_seller',{seller_id:p.id});if(error)throw error;},'Seller removed.')}>Remove seller</button></div></Modal>)}>Remove seller</button>
+                {sellerRemovalReady?<button onClick={()=>setModal(<Modal title="Remove seller?" close={()=>setModal(null)}><p>Remove {p.name||p.email} from GPOP? Their access and invitations will be revoked, and their suspension history will be permanently cleared. Orders, payments and credits remain privately in your admin records.</p><div className="form-actions"><button className="secondary" onClick={()=>setModal(null)}>Go back</button><button className="primary" disabled={busy} onClick={()=>void run(async()=>{const {error}=await db!.rpc('remove_seller',{seller_id:p.id});if(error)throw error;},'Seller removed.')}>Remove seller</button></div></Modal>)}>Remove seller</button>:<button onClick={()=>confirmAction(p.suspended?'Restore seller access?':'Suspend seller access?','suspend_seller',{id:p.id,suspended:!p.suspended},true)}>{p.suspended?'Restore seller access':'Suspend seller access'}</button>}
               </div>
             </div>
           ))}
@@ -2406,6 +2422,8 @@ export default function App() {
             </button>
           </div>
         )}
+        <h3 className="inset-title">Administrators</h3>
+        {rows('profiles').filter(p=>p.role==='admin'&&!p.removed_at).map(p=><div className="seller-row" key={p.id}><div><strong>{p.name||p.email}</strong><p>{p.email}</p><Badge value="admin"/></div><button className="secondary" onClick={()=>accountAccess(p)}>Account access</button></div>)}
         <h3 className="inset-title">Invitations</h3>
         {rows("invitations").map((i) => (
           <div className="seller-row" key={i.id}>
