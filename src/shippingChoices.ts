@@ -14,6 +14,9 @@ export function shippingChoices(
       c.code,
     ]);
   const query = search.trim().toLowerCase();
+  const firstCodes=['BL1','B12','N3','W2','BL4','B5','B3','R1','R2'];
+  const firstNames=['microsoft belt','barb wire','john pork','sildig','dvd belt','fish bangle','bug bracelet','ring watch','mf doom'];
+  const ranks=new Map<string,number>();
   return products
     .filter((p) => !p.archived)
     .flatMap((p) => {
@@ -27,6 +30,9 @@ export function shippingChoices(
           ? [null]
           : [];
       return options.flatMap((v) => {
+        const codeRank=firstCodes.findIndex(code=>(byProduct.get(p.id)||[]).includes(code));
+        const nameRank=firstNames.indexOf(String(p.name).trim().toLowerCase());
+        ranks.set(v?.id||p.id,codeRank>=0?codeRank:nameRank>=0?nameRank:firstCodes.length);
         const available = uncredited
           ? v
             ? v.stock - v.committed
@@ -39,5 +45,5 @@ export function shippingChoices(
         return [{ id: v?.id || p.id, name, available, stockTracked: !!v }];
       });
     })
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    .sort((a, b) => (ranks.get(a.id)!-ranks.get(b.id)!)||a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
