@@ -362,3 +362,21 @@ it("persists admin-only weekly item totals and counts known labels and orders on
  expect(extra.weeks.at(-1).units).toBe(raw.units);
  await identity(seller);await expect(insights()).rejects.toThrow('Administrator');await identity(admin);
 });
+it('defaults all variants to untracked stock and preserves credit accounting when unlimited orders ship',async()=>{
+ await pg.exec(sql('202612180005_optional_stock'));
+ const f=await fixture();
+ expect((await row('select track_stock from public.product_variants where id=$1',[f.variant])).track_stock).toBe(false);
+ await pg.query('update public.product_variants set stock=0 where id=$1',[f.variant]);
+ const order=await rpc('submit_fulfillment',{...f.payload,quantity:100});const label=await orderLabel(order.id);
+ await identity(admin);expect((await complete([label])).completed).toBe(1);
+ expect(await row('select stock,committed,shipped from public.product_variants where id=$1',[f.variant])).toEqual({stock:0,committed:5,shipped:100});
+ await unchanged(f.variant);
+ expect((await row('select coalesce(sum(stock_delta),0)::int delta from public.inventory_ledger where variant_id=$1',[f.variant])).delta).toBe(0);
+ await expect(pg.query('select public.configure_stock_tracking($1,true,0)',[f.variant])).rejects.toThrow('committed');
+ await pg.query('select public.configure_stock_tracking($1,true,10)',[f.variant]);
+ await identity(seller);await expect(pg.query('select public.configure_stock_tracking($1,false,null)',[f.variant])).rejects.toThrow('Administrator');
+ await expect(rpc('submit_fulfillment',{...f.payload,idempotency_key:randomUUID(),quantity:100})).rejects.toThrow('Insufficient');
+ await identity(admin);await pg.query('select public.configure_stock_tracking($1,false,null)',[f.variant]);
+ const a=await fixture(),b=await fixture();await pg.query('update public.product_variants set stock=0 where id=any($1::uuid[])',[[a.variant,b.variant]]);
+ expect((await bundle({...a.payload,items:[{...a.payload,quantity:100},{...b.payload,quantity:100}]})).id).toBeTruthy();
+});

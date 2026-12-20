@@ -20,6 +20,11 @@ const codes = [
   { code: "N3", product_id: "q" },
 ];
 const balances = [{ variant_id: "v", available: 3 }];
+it('allows untracked items with zero physical stock without granting extra product credits',()=>{
+ const unlimited=[{...variants[0],stock:0,committed:5,track_stock:false}];
+ expect(shippingChoices(products,unlimited,balances,codes,true,'W2')[0]).toMatchObject({available:100000,stockTracked:false});
+ expect(shippingChoices(products,unlimited,balances,codes,false,'W2')[0].available).toBe(3);
+});
 it("prefixes codes and filters credited options by available credit", () => {
   expect(
     shippingChoices(products, variants, balances, codes, false, ""),

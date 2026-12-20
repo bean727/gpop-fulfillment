@@ -35,14 +35,14 @@ export function shippingChoices(
         ranks.set(v?.id||p.id,codeRank>=0?codeRank:nameRank>=0?nameRank:firstCodes.length);
         const available = uncredited
           ? v
-            ? v.stock - v.committed
+            ? v.track_stock===false?100000:v.stock - v.committed
             : 100000
           : balances.find((b) => b.variant_id === v?.id)?.available || 0;
         if (!uncredited && available < 1) return [];
         const variantLabel = v?.name && v.name !== "Default" ? v.name : variantsForProduct.length > 1 ? v?.sku : "";
         const name = `${prefix ? prefix + " · " : ""}${p.name}${variantLabel ? " \u00b7 " + variantLabel : ""}`;
         if (!`${name} ${(byProduct.get(p.id) || []).join(" ")} ${v?.sku || ""}`.toLowerCase().includes(query)) return [];
-        return [{ id: v?.id || p.id, name, available, stockTracked: !!v }];
+        return [{ id: v?.id || p.id, name, available, stockTracked: !!v && v.track_stock!==false }];
       });
     })
     .sort((a, b) => (ranks.get(a.id)!-ranks.get(b.id)!)||a.name.localeCompare(b.name, undefined, { numeric: true }));

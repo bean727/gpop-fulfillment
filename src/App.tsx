@@ -53,6 +53,7 @@ import { AppearanceSettings, ThemeToggle } from "./Theme";
 import ListingPhoto from "./ListingPhoto";
 import LabelStorageCheck from "./LabelStorageCheck";
 import SellerAutoApproval from "./SellerAutoApproval";
+import StockTrackingEditor from "./StockTrackingEditor";
 import SellerNameEditor from "./SellerNameEditor";
 import SellerPaymentTerms from "./SellerPaymentTerms";
 import CreditRequestActions, {
@@ -685,7 +686,7 @@ export default function App() {
                 suggested resale
               </p>
               <small>
-                {v.stock - v.committed} available ·{" "}
+                {v.track_stock===false?"∞":v.stock - v.committed} available ·{" "}
                 {rows("credit_balances").find(
                   (b) =>
                     b.variant_id === v.id && b.seller_id === session?.user.id,
@@ -1447,7 +1448,7 @@ export default function App() {
                   <p className="product-meta">
                     {p.condition && <>{p.condition} · </>}
                     {v
-                      ? `${v.stock - v.committed} units available`
+                      ? v.track_stock===false?"∞ · no stock limit":`${v.stock - v.committed} units available`
                       : "No variants"}
                   </p>
                   {v && (
@@ -1879,7 +1880,7 @@ export default function App() {
                 [outstanding.length, "Open fulfillments", Truck],
                 [
                   rows("product_variants").filter(
-                    (v) => v.stock - v.committed <= v.low_stock,
+                    (v) => v.track_stock!==false && v.stock - v.committed <= v.low_stock,
                   ).length,
                   "Low stock variants",
                   Box,
@@ -2162,7 +2163,7 @@ export default function App() {
                     <strong>{productName(v.id)}</strong>
                     <small>{v.sku}</small>
                   </td>
-                  <td>{v.stock}</td>
+                  <td>{v.track_stock===false?"∞ · not tracked":v.stock}</td>
                   <td>{v.committed}</td>
                   <td>
                     {rows("credit_balances")
@@ -2170,17 +2171,17 @@ export default function App() {
                       .reduce((s, b) => s + b.reserved, 0) + rows("fulfillment_items").filter((i) => i.variant_id === v.id && i.uncredited && rows("fulfillment_requests").some((o) => o.id === i.request_id && !o.deleted_at && ["pending_review", "accepted", "packaging"].includes(o.status))).reduce((sum, i) => sum + i.quantity, 0)}
                   </td>
                   <td>{v.shipped}</td>
-                  <td>{v.stock - v.committed}</td>
+                  <td>{v.track_stock===false?"∞":v.stock - v.committed}</td>
                   <td>
                     <div className="table-actions">
-                      <button onClick={() => adjustment(v)}>
+                      <button disabled={v.track_stock===false} onClick={() => adjustment(v)}>
                         Adjust stock
                       </button>
                       <button
                         disabled={!orderManagement}
-                        onClick={() => setStock(v)}
+                        onClick={() => setModal(<Modal title="Stock tracking" close={()=>setModal(null)}><StockTrackingEditor variant={v} onSave={(enabled,stock)=>void run(async()=>{const {error}=await db!.rpc('configure_stock_tracking',{variant_id:v.id,enabled,physical_stock:enabled?stock:null});if(error)throw error;},'Stock setting updated.')} /></Modal>)}
                       >
-                        Set stock
+                        Stock tracking
                       </button>
                       <button onClick={() => editVariant(v)}>
                         Edit variant
@@ -3108,7 +3109,7 @@ function FulfillmentForm({
   const selectedVariant = variants.find((v) => v.id === vid);
   const selectedProduct = products.find((p) => p.id === (selectedVariant?.product_id || vid));
   const available = uncredited
-    ? selectedVariant ? selectedVariant.stock - selectedVariant.committed : 100000
+    ? selectedVariant && selectedVariant.track_stock!==false ? selectedVariant.stock - selectedVariant.committed : 100000
     : balances.find((b) => b.variant_id === vid)?.available || 0;
   const allChoices = shippingChoices(products, variants, balances, catalogCodes, uncredited, "");
   const choices = shippingChoices(products, variants, balances, catalogCodes, uncredited, itemSearch);
@@ -3251,7 +3252,7 @@ function FulfillmentForm({
               <option value="">Select a product</option>
               {selectedChoice && !choices.some((choice) => choice.id === vid) && <option value={selectedChoice.id}>{selectedChoice.name} · selected</option>}
               {choices.map((choice) => <option key={choice.id} value={choice.id} disabled={choice.available < 1}>
-                {choice.name} · {uncredited ? choice.stockTracked ? `${choice.available} units available` : "stock not tracked" : `${choice.available} credits available`}
+                {choice.name} · {uncredited ? choice.stockTracked ? `${choice.available} units available` : "∞ · no stock limit" : `${choice.available} credits available`}
               </option>)}
             </select>
           </Field>
@@ -3262,7 +3263,7 @@ function FulfillmentForm({
         )}
         {step === 2 && (
           <>
-            <Field label={uncredited ? selectedVariant ? `Quantity (${available} units available)` : "Quantity (stock not tracked)" : `Quantity (${available} credits available)`}>
+            <Field label={uncredited ? selectedVariant && selectedVariant.track_stock!==false ? `Quantity (${available} units available)` : "Quantity (∞ · no stock limit)" : `Quantity (${available} credits available)`}>
               <input
                 type="number"
                 min="1"
@@ -3274,7 +3275,7 @@ function FulfillmentForm({
                 }}
               />
             </Field>
-            {bundleItems.map((item,index)=>{const choice=bundleChoices.find(c=>c.id===item.vid);return <Field key={item.key} label={`Item ${index+2}: ${choice?.name} (${uncredited && !choice?.stockTracked ? "stock not tracked" : `${choice?.available || 0} available`})`}><input type="number" min="1" max={choice?.available||0} value={item.quantity} onChange={e=>updateBundle(item.key,{quantity:Number(e.target.value)})} /></Field>;})}
+            {bundleItems.map((item,index)=>{const choice=bundleChoices.find(c=>c.id===item.vid);return <Field key={item.key} label={`Item ${index+2}: ${choice?.name} (${uncredited && !choice?.stockTracked ? "∞ · no stock limit" : `${choice?.available || 0} available`})`}><input type="number" min="1" max={choice?.available||0} value={item.quantity} onChange={e=>updateBundle(item.key,{quantity:Number(e.target.value)})} /></Field>;})}
             <p className="muted">
               {uncredited ? "Credits stay unchanged. Tracked stock is reserved until this request is shipped or canceled." : "One credit covers one unit of this specific product."}
             </p>
