@@ -24,6 +24,6 @@ verify_jwt = false
 [functions.label-share]
 verify_jwt = false
 
-# Keep the legacy gateway enabled until its separate authentication-setting approval.
+# The handler verifies the bearer session and administrator role with Supabase.
 [functions.manage-account]
-verify_jwt = true
+verify_jwt = false
