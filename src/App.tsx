@@ -3261,7 +3261,6 @@ function FulfillmentForm({
           </Field>
           <p className="muted" role="status">{choices.length ? `${choices.length} matching item${choices.length === 1 ? "" : "s"}` : "No matching items. Try another code or name."}{selectedChoice && !choices.some((choice) => choice.id === vid) ? ` Selected: ${selectedName}.` : ""}</p>
           {bundleItems.map((item,index)=><div className="bundle-item" key={item.key}><div className="bundle-item-heading"><strong>Item {index+2}</strong><button type="button" className="secondary small" onClick={()=>{setBundleItems(current=>current.filter(i=>i.key!==item.key));key.current=crypto.randomUUID();}}>Remove item</button></div><Field label={`Search item ${index+2}`}><input type="search" value={item.search} onChange={e=>updateBundle(item.key,{search:e.target.value})} placeholder="Search code or name" /></Field><Field label={`Product & variant for item ${index+2}`}><select value={item.vid} onChange={e=>updateBundle(item.key,{vid:e.target.value,quantity:1})}><option value="">Select another item</option>{bundleChoices.filter(c=>c.id===item.vid||shippingChoices(products,variants,balances,catalogCodes,uncredited,item.search).some(match=>match.id===c.id)).map(c=><option key={c.id} value={c.id} disabled={c.available<1||c.id===vid||bundleItems.some(i=>i.key!==item.key&&i.vid===c.id)}>{c.name}</option>)}</select></Field></div>)}
-          <button type="button" className="secondary" disabled={bundleItems.length>=19} onClick={()=>setBundleItems(current=>[...current,{key:crypto.randomUUID(),vid:"",quantity:1,search:""}])}><Plus size={16} /> Add another item</button>
           </>
         )}
         {step === 2 && (
@@ -3389,6 +3388,7 @@ function FulfillmentForm({
           </p>
         )}
         <div className="form-actions">
+          <button type="button" className="secondary add-bundle-item" disabled={saving||bundleItems.length>=19} onClick={()=>{setBundleItems(current=>[...current,{key:crypto.randomUUID(),vid:"",quantity:1,search:""}]);key.current=crypto.randomUUID();setStep(1);}}><Plus size={16}/> Add another item</button>
           {step > 1 && (
             <button
               className="secondary"
