@@ -380,3 +380,21 @@ it('defaults all variants to untracked stock and preserves credit accounting whe
  const a=await fixture(),b=await fixture();await pg.query('update public.product_variants set stock=0 where id=any($1::uuid[])',[[a.variant,b.variant]]);
  expect((await bundle({...a.payload,items:[{...a.payload,quantity:100},{...b.payload,quantity:100}]})).id).toBeTruthy();
 });
+it('removes seller access, invitations and suspension history while preserving financial and fulfillment records',async()=>{
+ await pg.exec(sql('202612180006_remove_sellers'));
+ const before=await row('select (select count(*) from public.fulfillment_requests where seller_id=$1)::int orders,(select count(*) from public.credit_balances where seller_id=$1)::int balances,(select count(*) from public.credit_requests where seller_id=$1)::int purchases',[seller]);
+ await identity(seller);await expect(pg.query('select public.remove_seller($1)',[other])).rejects.toThrow('Administrator');
+ await identity(admin);await expect(pg.query('select public.remove_seller($1)',[admin])).rejects.toThrow('Seller account not found');
+ await pg.query("insert into public.administrator_audit_logs(actor_id,action,reference_id) values($1,'suspend_seller',$2)",[admin,seller]);
+ await rpc('suspend_seller',{id:seller,suspended:true});
+ const removed=await row('select suspended,removed_at,invitation_id from public.profiles where id=$1',[seller]);
+ expect(removed.suspended).toBe(true);expect(removed.removed_at).toBeTruthy();expect(removed.invitation_id).toBeNull();
+ expect((await row("select count(*)::int n from public.invitations where email='seller@example.test'")).n).toBe(0);
+ expect((await row("select count(*)::int n from public.administrator_audit_logs where action='suspend_seller' and reference_id=$1",[seller])).n).toBe(0);
+ expect(await row('select (select count(*) from public.fulfillment_requests where seller_id=$1)::int orders,(select count(*) from public.credit_balances where seller_id=$1)::int balances,(select count(*) from public.credit_requests where seller_id=$1)::int purchases',[seller])).toEqual(before);
+ await pg.query('select public.remove_seller($1)',[seller]);
+ await expect(rpc('suspend_seller',{id:seller,suspended:false})).rejects.toThrow('removed');
+ await identity(seller);expect((await row('select public.active_user() active')).active).toBe(false);await identity(admin);
+ await expect(pg.query("delete from public.administrator_audit_logs where action='remove_seller' and reference_id=$1",[seller])).rejects.toThrow('immutable');
+ await expect(pg.query('update public.credit_ledger set reason=reason where seller_id=$1',[seller])).rejects.toThrow('immutable');
+});

@@ -1350,7 +1350,7 @@ export default function App() {
     rows("credit_requests"), rows("credit_balances"), rows("payment_verifications"),
   );
   const suspendedSellerCount = rows("profiles").filter(
-    (person) => person.role === "seller" && person.suspended,
+    (person) => person.role === "seller" && person.suspended && !person.removed_at,
   ).length;
   const balanceRows = rows("credit_balances").filter(
     (b) => b.seller_id === session?.user.id,
@@ -2228,7 +2228,7 @@ export default function App() {
           </div>
         )}
         {rows("profiles")
-          .filter((p) => p.role === "seller" && (showSuspendedSellers || !p.suspended))
+          .filter((p) => p.role === "seller" && !p.removed_at && (showSuspendedSellers || !p.suspended))
           .sort((a, b) => Number(!!a.suspended) - Number(!!b.suspended))
           .map((p) => (
             <div className="seller-row" key={p.id}>
@@ -2390,22 +2390,7 @@ export default function App() {
                 >
                   View history
                 </button>
-                <button
-                  onClick={() =>
-                    confirmAction(
-                      p.suspended
-                        ? "Restore seller access?"
-                        : "Suspend seller access?",
-                      "suspend_seller",
-                      { id: p.id, suspended: !p.suspended },
-                      true,
-                    )
-                  }
-                >
-                  {p.suspended
-                    ? "Restore seller access"
-                    : "Suspend seller access"}
-                </button>
+                <button onClick={()=>setModal(<Modal title="Remove seller?" close={()=>setModal(null)}><p>Remove {p.name||p.email} from GPOP? Their access and invitations will be revoked, and their suspension history will be permanently cleared. Orders, payments and credits remain privately in your admin records.</p><div className="form-actions"><button className="secondary" onClick={()=>setModal(null)}>Go back</button><button className="primary" disabled={busy} onClick={()=>void run(async()=>{const {error}=await db!.rpc('remove_seller',{seller_id:p.id});if(error)throw error;},'Seller removed.')}>Remove seller</button></div></Modal>)}>Remove seller</button>
               </div>
             </div>
           ))}
