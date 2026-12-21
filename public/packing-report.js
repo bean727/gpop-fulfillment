@@ -9,7 +9,7 @@
     const code=item.catalogCode?canonical(item.catalogCode):'';
     const display=code||name(item),key=code?'code:'+code:'name:'+display;
     const quantity=item.workspaceItem&&Number.isSafeInteger(item.quantity)&&item.quantity>0?item.quantity:1;
-    const previous=contents.get(key);contents.set(key,{key,display,quantity:(previous?.quantity||0)+quantity});
+    const previous=contents.get(key);contents.set(key,{key,display,name:code?name(item):'',quantity:(previous?.quantity||0)+quantity});
    }
    const items=[...contents.values()].sort((a,b)=>a.key.localeCompare(b.key,'en',{numeric:true}));
    if(!items.length)continue;
@@ -78,16 +78,18 @@
    line(362);await text('ITEM SET',16,350,8,bold);await text('LABELS',twoColumns?103:237,350,8,bold);if(twoColumns){await text('ITEM SET',150,350,8,bold);await text('LABELS',237,350,8,bold);}line(344);y=331;
   }
   async function nextArea(){if(twoColumns&&column===0){column=1;y=331;}else await newPage();}
-  function wrap(value){
+  function wrap(value,font=bold,size=9.5,limit=twoColumns?88:206){
    const lines=[];let current='';
    // Preserve arbitrarily long item names without overflowing the label.
-   for(const character of value){if(current&&width(current+character,bold,9.5)>(twoColumns?88:206)){lines.push(current.trim());current='';}current+=character;}
+   for(const character of value){if(current&&width(current+character,font,size)>limit){lines.push(current.trim());current='';}current+=character;}
    if(current.trim())lines.push(current.trim());return lines;
   }
   await newPage();
   for(const group of summary.groups){
    options.check?.();const lines=wrap(group.text);
-   const rowHeight=lines.length*11+3;
+   const names=group.items.filter(item=>item.name&&item.name!==item.display&&item.name!=='Unknown item').map(item=>item.name+(item.quantity>1?' x'+item.quantity:'')).join(' + ');
+   const nameLines=names?wrap(names,regular,6.5,twoColumns?122:256):[];
+   const rowHeight=lines.length*11+nameLines.length*7.5+3;
    if(y-rowHeight<44 && rowHeight<=287)await nextArea();
    for(let index=0;index<lines.length;index++){
     if(y<48){await nextArea();await text('(set continued)',16+column*134,y,7);y-=12;}
@@ -95,6 +97,7 @@
     if(index===0){const count=String(group.packages);await text(count,(twoColumns?(column?270:136):270)-width(count,bold,11),y,11,bold);}
     y-=11;
    }
+   for(const value of nameLines){if(y<48)await nextArea();await text(value,16+column*134,y,6.5);y-=7.5;}
    y-=1;line(y+7,16+column*134,twoColumns?(column?272:138):272);y-=2;
   }
   for(const [index,current] of reportPages.entries()){
