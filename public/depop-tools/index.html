@@ -317,7 +317,7 @@ dialog{color:#f0f4ff;background:var(--panel);border:1px solid var(--line);border
 <div class="scroll"><table><thead><tr><th><input type="checkbox" id="select-all" aria-label="Select visible confirmed labels"></th><th><button data-sort="file">Label file</button></th><th><button data-sort="name">Recipient</button></th><th><button data-sort="item">Item</button></th><th><button data-sort="sku">SKU</button></th><th><button data-sort="score">Confidence</button></th><th><button data-sort="status">Status</button></th><th>Actions</th></tr></thead><tbody id="results"></tbody></table></div></section>
 <section class="export"><h2>Export</h2><div class="controls uploads"><button class="primary" id="send-fulfillment" data-export="fulfillment" hidden>Use confirmed labels in fulfillment</button><button data-export="combined">Download combined PDF</button><button data-export="zip">Download ZIP</button><button data-export="selected">Download selected PDF</button><button data-export="csv">Download CSV report</button><button data-export="packing-report">Download packing report PDF</button><button data-export="print">Print labels</button></div><div class="row uploads"><label><input id="sort-shipping-frequency" type="checkbox"> Print most common items first</label><label><input id="export-code-symbols" type="checkbox"> Use item codes + matching summary symbols instead of names</label></div><p class="muted">Each shipping label stays separate, with one line per item. A matching shape (star, circle, square, and more) identifies its set on the final summary. Every item needs a code.</p><div class="row"><p id="selection"></p><button id="review-unresolved" type="button" hidden>Review unresolved</button><button id="retry-weekly-report" type="button" hidden>Retry saving weekly totals</button><button id="retry-workspace-completion" type="button" hidden>Retry order completion</button></div><p>Use your original label paper size and print at Actual size or 100%. Combined PDFs and printouts keep every non-excluded shipping page and end with a packing report. Unmatched originals keep their original appearance and need item review; they are not counted in the summary or completed as GPOP orders. Duplicates stay excluded. The report-only download uses selected labels, or all ready labels if none are selected.</p></section>
 </div>
-<section class="printer-panel" id="pdf-editor-tool" role="tabpanel" aria-labelledby="pdf-editor-tab" tabindex="0" hidden><iframe id="pdf-editor-frame" title="Label Set Editor" style="width:100%;min-height:85vh;border:0" sandbox="allow-scripts allow-same-origin allow-downloads allow-modals"></iframe></section>
+<section class="printer-panel" id="pdf-editor-tool" role="tabpanel" aria-labelledby="pdf-editor-tab" tabindex="0" hidden><iframe id="pdf-editor-frame" title="Label Set Editor" style="width:100%;min-height:85vh;border:0" sandbox="allow-scripts allow-downloads allow-modals"></iframe></section>
 <section class="printer-panel" id="box-tool" role="tabpanel" aria-labelledby="box-tab" tabindex="0" hidden>
 <iframe id="box-printer" title="Box Label Printer" sandbox="allow-scripts allow-modals"></iframe>
 </section>
@@ -362,7 +362,12 @@ function selectTool(selected) {
     $(tab).tabIndex=activeTab?0:-1;
     $(panel).hidden=!activeTab;
   }
-  if(selected==='pdf-editor-tab' && !$('pdf-editor-frame').getAttribute('src')) $('pdf-editor-frame').src='/depop-tools/?mode=pdf-editor';
+  if(selected==='pdf-editor-tab' && !$('pdf-editor-frame').srcdoc){
+    const copy=document.documentElement.cloneNode(true);
+    copy.querySelector('#shipping-tool').hidden=false;copy.querySelector('#pdf-editor-tool').hidden=true;
+    for(const script of copy.querySelectorAll('script:not([src])'))script.textContent=script.textContent.replace("const pdfEditorMode=new URLSearchParams(location.search).get('mode')==='pdf-editor';",'const pdfEditorMode=true;');
+    $('pdf-editor-frame').srcdoc='<!doctype html>'+copy.outerHTML;
+  }
   if (selected==='box-tab' && !boxPrinterUrl) {
     const bytes=Uint8Array.from(atob(boxPrinterDocument),character=>character.charCodeAt(0));
     boxPrinterUrl=URL.createObjectURL(new Blob([bytes],{type:'text/html;charset=utf-8'}));
