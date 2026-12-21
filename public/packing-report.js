@@ -59,6 +59,7 @@
   const summary=summarize(labels,options.canonical,options.name);
   if(options.markers)for(const group of summary.groups)group.text=options.markers.get(group.key)+'  '+group.text;
   const regular=await doc.embedFont(lib.StandardFonts.Helvetica),bold=await doc.embedFont(lib.StandardFonts.HelveticaBold),symbols=await doc.embedFont(lib.StandardFonts.ZapfDingbats),black=lib.rgb(0,0,0);
+  const generatedAt=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date());
   const reportPages=[];let page,y,column=0;
   const width=(text,font,size)=>{if(shapes.includes(text[0]))return symbols.widthOfTextAtSize(text[0],size)+width(text.slice(1),font,size);try{return font.widthOfTextAtSize(text,size);}catch{const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=size+'px Arial,sans-serif';return ctx.measureText(text).width;}};
   async function text(value,x,y,size=9,font=regular){
@@ -73,11 +74,12 @@
    await text('GPOP FULFILLMENT',16,414,8,bold);
    await text('PACKING REPORT',16,397,14,bold);
    await text(summary.packages+' matched labels  /  '+summary.groups.length+' sets  /  '+summary.units+' units',16,383,8);
+   await text('Generated '+generatedAt+' (Central Time)',16,371,6.5);
    const uncounted=Math.max(0,(options.totalLabels||summary.packages)-summary.packages);
-   await text(uncounted?options.totalLabels+' shipping pages; '+uncounted+' need item matching (not counted).':'Based on the shipping labels in this export.',16,371,7);
-   line(362);await text('ITEM SET',16,350,8,bold);await text('LABELS',twoColumns?103:237,350,8,bold);if(twoColumns){await text('ITEM SET',150,350,8,bold);await text('LABELS',237,350,8,bold);}line(344);y=331;
+   await text(uncounted?options.totalLabels+' shipping pages; '+uncounted+' need item matching (not counted).':'Based on the shipping labels in this export.',16,360,7);
+   line(351);await text('ITEM SET',16,339,8,bold);await text('LABELS',twoColumns?103:237,339,8,bold);if(twoColumns){await text('ITEM SET',150,339,8,bold);await text('LABELS',237,339,8,bold);}line(333);y=320;
   }
-  async function nextArea(){if(twoColumns&&column===0){column=1;y=331;}else await newPage();}
+  async function nextArea(){if(twoColumns&&column===0){column=1;y=320;}else await newPage();}
   function wrap(value,font=bold,size=9.5,limit=twoColumns?88:206){
    const lines=[];let current='';
    // Preserve arbitrarily long item names without overflowing the label.
@@ -90,7 +92,7 @@
    const names=group.items.filter(item=>item.name&&item.name!==item.display&&item.name!=='Unknown item').map(item=>item.name+(item.quantity>1?' x'+item.quantity:'')).join(' + ');
    const nameLines=names?wrap(names,regular,6.5,twoColumns?122:256):[];
    const rowHeight=lines.length*11+nameLines.length*7.5+3;
-   if(y-rowHeight<44 && rowHeight<=287)await nextArea();
+   if(y-rowHeight<44 && rowHeight<=276)await nextArea();
    for(let index=0;index<lines.length;index++){
     if(y<48){await nextArea();await text('(set continued)',16+column*134,y,7);y-=12;}
     await text(lines[index],16+column*134,y,9.5,bold);
