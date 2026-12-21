@@ -293,7 +293,7 @@ dialog{color:#f0f4ff;background:var(--panel);border:1px solid var(--line);border
     }
   }
 }
-</style><link rel="stylesheet" href="/label-crop.css"><script src="/label-crop.js"></script><script src="/packing-report.js"></script>
+</style><link rel="stylesheet" href="/label-crop.css"><script src="/label-crop.js"></script><script src="/packing-report.js"></script><script src="/matched-pdf.js"></script>
 <style>dialog{overscroll-behavior:contain}html{scrollbar-gutter:stable}</style></head>
 <body><main>
 
@@ -303,7 +303,7 @@ dialog{color:#f0f4ff;background:var(--panel);border:1px solid var(--line);border
 </div>
 <div id="shipping-tool" role="tabpanel" aria-labelledby="shipping-tab" tabindex="0">
 <div class="row spread" style="margin-bottom:16px"><p>Match sales to labels and print item names and catalog codes beside the bottom barcode.</p><button id="clear" type="button">Clear all data</button></div>
-<section><h2>Upload files</h2><div class="grid uploads">
+<section><h2>Upload files</h2><div class="controls uploads"><button type="button" id="open-matched-pdf">Open matched PDF</button><input id="matched-pdf-file" type="file" accept="application/pdf,.pdf" hidden></div><p class="muted">Reopen a downloaded matched PDF to edit its items and printed text. Packing-report pages are skipped. Check recovered matches before exporting again.</p><div class="grid uploads">
 <div><label class="drop" id="csv-drop"><strong>Depop sales CSV</strong><small>Drop sales reports here or choose files.</small><input id="csv" type="file" accept=".csv,text/csv" multiple></label><ul id="csv-files" class="files"></ul></div>
 <div><label class="drop" id="pdf-drop"><strong>Shipping labels</strong><small>Drop PDFs, PNGs or JPGs here or choose files.</small><input id="pdf" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple></label><ul id="pdf-files" class="files"></ul></div>
 </div><p id="dependencies" class="notice" role="status"></p><p id="activity" class="notice" role="status"></p>
@@ -1808,7 +1808,7 @@ async function importPDF(files,op) {
       try { doc=await task.promise; } finally { op.abort=null; }
       cancelled(op);
       let autoCroppedPages=[];
-      if(globalThis.GPOPLabelCrop?.autoCropDocument){
+      if(!file.reopenMatched && globalThis.GPOPLabelCrop?.autoCropDocument){
         try{
           working('Checking label margins…',i,files.length);
           const result=await GPOPLabelCrop.autoCropDocument(bytes,doc,ensure('PDFLib','pdf-lib'),()=>cancelled(op));
@@ -1832,6 +1832,7 @@ async function importPDF(files,op) {
         let info=parseLabel([]), problem='', cropWarning='';
         try {
           const page=await doc.getPage(n), content=await page.getTextContent();
+          if(file.reopenMatched && GPOPMatchedPDF.isReport(content.items.map(item=>item.str||'').join(' '))) {page.cleanup();continue;}
           if(globalThis.GPOPLabelCrop){try{cropWarning=await GPOPLabelCrop.inspectPage(page);}catch{cropWarning='Crop could not be checked automatically. Review the original label.';}}
           info=parseLabel(textRows(page,content));
           if (!info.multiple && (!info.name || !info.lines.length || !info.zip) && !info.international) {
@@ -1849,7 +1850,7 @@ async function importPDF(files,op) {
         if(info.rotationCorrection){
           const lib=ensure('PDFLib','pdf-lib'),corrected=await lib.PDFDocument.load(source.bytes),rotated=corrected.getPage(n-1);rotated.setRotation(lib.degrees((rotated.getRotation().angle+info.rotationCorrection)%360));const correctedBytes=await corrected.save(),replacement=loadPDF(correctedBytes);op.abort=()=>replacement.destroy().catch(()=>{});let normalized;try{normalized=await replacement.promise;}finally{op.abort=null;}const previous=doc;doc=normalized;source.doc=normalized;source.bytes=correctedBytes;source.pdfLib=null;if(!autoRotatedPages.includes(n))autoRotatedPages.push(n);await previous.destroy().catch(()=>{});
         }
-        data.labels.push({id:++serial,source,n,info,error:problem,cropWarning:autoCroppedPages.includes(n)?'':cropWarning || ((!info.name || !info.lines.length)?'The recipient could not be read. Review the label crop and original image.':''),items:[],candidates:[],score:0,status:'Unmatched',reason:'Run Match labels to find sales.',edits:new Map(),custom:'',mode:prefs.mode,manual:false,excluded:false,duplicate:false});
+        data.labels.push({id:++serial,source,n,info,error:problem,cropWarning:autoCroppedPages.includes(n)?'':cropWarning || ((!info.name || !info.lines.length)?'The recipient could not be read. Review the label crop and original image.':''),reopenedMatched:file.reopenMatched===true,items:[],candidates:[],score:0,status:'Unmatched',reason:'Run Match labels to find sales.',edits:new Map(),custom:'',mode:prefs.mode,manual:false,excluded:false,duplicate:false});
         source.count++;
       }
     } catch (error) {
@@ -2149,10 +2150,12 @@ function renderEditor() {
   }
   editor.replaceChildren(...items.map((s,i)=>{
     const field=create('label','Item '+(i+1)+' · edit printed text','field'), input=create('textarea');
-    input.value=itemText(l,s);
+    input.value=l.reopenedMatched?baseItemText(l,s):itemText(l,s);
     input.oninput=()=>{l.edits.set(s.id,input.value); schedulePreview(); render(); updateIndividual();};
     const reset=action('Reset item text',()=>{l.edits.delete(s.id);renderEditor();schedulePreview();render();updateIndividual();});
-    field.append(input,reset); return field;
+    field.append(input,reset);
+    if(l.reopenedMatched){const quantity=create('input');quantity.type='number';quantity.min='1';quantity.max='100000';quantity.value=String(s.quantity||1);quantity.setAttribute('aria-label','Quantity for '+s.catalogCode);quantity.onchange=()=>{const value=Number(quantity.value);if(Number.isSafeInteger(value)&&value>0&&value<=100000){s.quantity=value;s.count=String(value);schedulePreview();render();}};field.append(create('span','Quantity'),quantity);}
+    return field;
   }));
   if (!items.length) editor.append(create('p','Select items to preview the packing text.'));
 }
@@ -2384,7 +2387,7 @@ async function sourcePage(l) {
   if (!l.source.pdfLib) l.source.pdfLib=lib.PDFDocument.load(l.source.bytes).catch(error=>{l.source.pdfLib=null;throw error;});
   return (await l.source.pdfLib).getPage(l.n-1);
 }
-function findFooterBox(pixels,w,h) {
+function findFooterBox(pixels,w,h,allowItemText=false) {
   const ink=(x,y)=>{
     const i=(y*w+x)*4;
     return pixels[i+3]>160 && Math.min(pixels[i],pixels[i+1],pixels[i+2])<224;
@@ -2423,7 +2426,7 @@ function findFooterBox(pixels,w,h) {
   const left=Math.round(w*.03), right=codeLeft-Math.round(w*.035);
   if (right-left<w*.35 || bottom-top<h*.05) return null;
   for (let y=top;y<bottom;y++) {
-    for (let x=left;x<right;x++) if (ink(x,y)) return null;
+    for (let x=left;x<right;x++) if (!allowItemText&&ink(x,y)) return null;
   }
   return {left:left/w,right:right/w,top:top/h,bottom:bottom/h};
 }
@@ -2439,7 +2442,7 @@ function findLabelFooter(l) {
     try {
       await page.render({canvasContext:context,viewport,background:'#ffffff'}).promise;
       const {data:pixels}=context.getImageData(0,0,canvas.width,canvas.height);
-      return findFooterBox(pixels,canvas.width,canvas.height);
+      return findFooterBox(pixels,canvas.width,canvas.height,l.reopenedMatched===true);
     } finally {
       canvas.width=0; canvas.height=0;
     }
@@ -2489,19 +2492,20 @@ async function layoutItemText(doc,l,items,settings,geometry) {
     const left=settings.align==='center'?(leftEdge+rightEdge-textWidth)/2:settings.align==='right'?rightEdge-textWidth-2:leftEdge;
     positioned.push({line,textWidth,left,baseline:origin-i*step});
   }
-  return {positioned,size,font,canvasFont,canEncode,canvas,ctx};
+  return {positioned,size,font,canvasFont,canEncode,canvas,ctx,eraseBox:l.reopenedMatched?footer:null};
 }
 async function appendLabel(doc,l,items,settings) {
   const lib=ensure('PDFLib','pdf-lib');
   const geometry=await labelGeometry(l);
   const {original,crop,rotation,w,h,width,height}=geometry;
-  const {positioned,size,font,canvasFont,canEncode,canvas,ctx}=await layoutItemText(doc,l,items,settings,geometry);
+  const {positioned,size,font,canvasFont,canEncode,canvas,ctx,eraseBox}=await layoutItemText(doc,l,items,settings,geometry);
   const embedded=await doc.embedPage(original,{left:crop.x,bottom:crop.y,right:crop.x+crop.width,top:crop.y+crop.height});
   const page=doc.addPage([width,height]);
   const black=lib.rgb(0,0,0);
   const offsets={0:[0,0],90:[0,w],180:[w,h],270:[h,0]};
   const [x,y]=offsets[rotation];
   page.drawPage(embedded,{x,y,width:w,height:h,rotate:lib.degrees(-rotation)});
+  if(eraseBox)page.drawRectangle({x:eraseBox.left*width,y:(1-eraseBox.bottom)*height,width:(eraseBox.right-eraseBox.left)*width,height:(eraseBox.bottom-eraseBox.top)*height,color:lib.rgb(1,1,1)});
   for (const {line,textWidth,left,baseline} of positioned) {
     if (canEncode(line)) {
       page.drawText(line,{x:left,y:baseline,size,font,color:black});
@@ -2582,6 +2586,7 @@ async function paintPreview(page,target,version,zoom) {
 function drawItemOverlay(ctx,canvas,layout,geometry) {
   ctx.save();
   ctx.scale(canvas.width/geometry.width,canvas.height/geometry.height);
+  if(layout.eraseBox){const b=layout.eraseBox;ctx.fillStyle='white';ctx.fillRect(b.left*geometry.width,b.top*geometry.height,(b.right-b.left)*geometry.width,(b.bottom-b.top)*geometry.height);}
   ctx.font=layout.canvasFont();
   ctx.fillStyle='black';
   ctx.textBaseline='alphabetic';
@@ -3257,4 +3262,50 @@ window.addEventListener('message',event=>{if(event.source!==parent||event.data?.
 $('retry-weekly-report').onclick=()=>{if(!weeklyReportPending)void saveWeeklySales(lastWeeklyLabels);};
 </script>
 
+
+<script>
+async function reopenMatchedPDF(file){
+ if(!file||operation)return;
+ if(file.size>100*1024*1024){$('activity').textContent='Choose a matched PDF smaller than 100 MB.';return;}
+ file.reopenMatched=true;file.skipAutoOrientation=true;
+ await run(async op=>{
+  const before=data.labels.length;await importPDF([file],op);let recoveredCount=0,reviewCount=0;
+  for(const label of data.labels.slice(before)){
+   cancelled(op);working('Recovering matched items '+(recoveredCount+reviewCount+1)+'…');
+   const page=await label.source.doc.getPage(label.n),view=page.getViewport({scale:1});
+   const footer=await findLabelFooter(label);let recovered=[],usedOCR=false;
+   if(footer){
+    const content=await page.getTextContent(),rows=textRows(page,content).filter(row=>row.x>=footer.left*view.width-1&&row.x<footer.right*view.width&&row.y>=footer.top*view.height&&row.y<footer.bottom*view.height+2);
+    recovered=GPOPMatchedPDF.recover(rows.map(row=>row.str),defaultCatalog.names,canonicalCode);
+    if(!recovered.length){
+     usedOCR=true;
+     try{
+      const api=ensure('Tesseract','OCR');
+      if(!op.ocr)op.ocr=api.createWorker('eng',1,{workerPath:CDN+'tesseract.js@5.1.1/dist/worker.min.js',corePath:CDN+'tesseract.js-core@5.1.1',langPath:CDN+'@tesseract.js-data/eng@1.0.0/4.0.0_best_int',cacheMethod:'none'});
+      const worker=await op.ocr,viewport=page.getViewport({scale:Math.min(3,1800/view.width)}),canvas=create('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+      try{
+       const job=page.render({canvasContext:canvas.getContext('2d'),viewport,background:'#ffffff'});op.abort=()=>job.cancel();await job.promise;cancelled(op);
+       const crop=create('canvas');crop.width=Math.ceil((footer.right-footer.left)*canvas.width);crop.height=Math.ceil((footer.bottom-footer.top)*canvas.height);
+       try{crop.getContext('2d').drawImage(canvas,footer.left*canvas.width,footer.top*canvas.height,crop.width,crop.height,0,0,crop.width,crop.height);op.abort=()=>void worker.terminate();const result=await worker.recognize(crop);cancelled(op);recovered=GPOPMatchedPDF.recover(result.data.text.split(/\r?\n/),defaultCatalog.names,canonicalCode);}finally{crop.width=0;crop.height=0;}
+      }finally{op.abort=null;canvas.width=0;canvas.height=0;}
+     }catch(error){cancelled(op);/* Keep the original and require manual review if OCR cannot recover the codes. */}
+    }
+   }
+   const fields=Object.fromEntries(Object.keys(F).map(key=>[key,'']));
+   const makeItem=(code,quantity=1)=>({...fields,id:++serial,catalogCode:code,sku:code,workspaceItem:true,workspaceName:catalogDisplayName(code)||code,workspaceVariant:'',quantity,count:String(quantity),desc:catalogDisplayName(code)||code,name:label.info.name||'',geo:label.info.geo,refunded:false,bundleItem:false});
+   const items=recovered.map(item=>makeItem(item.code,item.quantity));
+   const existing=new Set(items.map(item=>item.catalogCode)),catalog=[...new Set(Object.keys(defaultCatalog.names).map(canonicalCode))];
+   label.workspaceItems=[...items,...catalog.filter(code=>!existing.has(code)).map(code=>makeItem(code))];
+   label.items=items;label.manual=true;label.mode='short';label.candidates=[];label.score=items.length&&!usedOCR?100:0;
+   label.status=items.length&&!usedOCR&&!label.info.multiple?'Confirmed':'Needs review';
+   label.reason=label.status==='Confirmed'?'Recovered from the existing matched PDF. Open Edit to change items or text.':footer?'Check the original label and confirm its recovered items before exporting.':'Choose the items and position the text box manually over the old packing text before exporting.';
+   if(label.status==='Confirmed')recoveredCount++;else reviewCount++;
+  }
+  trackDuplicates();
+  $('activity').textContent=(data.labels.length-before)+' shipping label(s) opened. '+recoveredCount+' matches recovered; '+reviewCount+' need review. Old report pages were skipped. Use Edit on a label to change its items, quantities or text.';
+ });
+}
+$('open-matched-pdf').onclick=()=>$('matched-pdf-file').click();
+$('matched-pdf-file').onchange=event=>{const file=event.target.files[0];event.target.value='';void reopenMatchedPDF(file);};
+</script>
 </body></html>
