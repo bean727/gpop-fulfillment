@@ -9,7 +9,14 @@
    if(codes.length){current={code:canonical(codes[0]),text:String(line)};chunks.push(current);}
    else if(current)current.text+=' '+line;
   }
-  return chunks.map(item=>{const match=item.text.match(/(?:×|\bx)\s*(\d+)\b/i),quantity=match?Number(match[1]):1;return {code:item.code,quantity};}).filter(item=>Number.isSafeInteger(item.quantity)&&item.quantity>0&&item.quantity<=100000);
+  return chunks.map(item=>{const match=item.text.match(/(?:×|\bx)\s*(\d+)\s*(?:Buyer\s+.*)?$/i),quantity=match?Number(match[1]):1;return {code:item.code,quantity};}).filter(item=>Number.isSafeInteger(item.quantity)&&item.quantity>0&&item.quantity<=100000);
  }
- root.GPOPMatchedPDF={isReport,recover};
+ function footer(items,height,known,canonical=code=>code){
+  const rows=items.filter(item=>item.str&&item.transform&&item.transform[5]>=0&&item.transform[5]<=height*.24).map(item=>({str:item.str,x:item.transform[4],y:item.transform[5]})).sort((a,b)=>b.y-a.y||a.x-b.x);
+  const marker=rows.find(row=>/^\d+\s+item\(s\)\s*$/i.test(row.str.trim()));
+  if(!marker)return {items:[],expected:null};
+  const lines=rows.filter(row=>row.y<marker.y-1&&row.x>=marker.x-2).map(row=>row.str);
+  return {items:recover(lines,known,canonical),expected:Number(marker.str.match(/^\d+/)[0])};
+ }
+ root.GPOPMatchedPDF={isReport,recover,footer};
 })(globalThis);

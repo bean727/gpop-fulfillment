@@ -317,7 +317,7 @@ dialog{color:#f0f4ff;background:var(--panel);border:1px solid var(--line);border
 <div class="scroll"><table><thead><tr><th><input type="checkbox" id="select-all" aria-label="Select visible confirmed labels"></th><th><button data-sort="file">Label file</button></th><th><button data-sort="name">Recipient</button></th><th><button data-sort="item">Item</button></th><th><button data-sort="sku">SKU</button></th><th><button data-sort="score">Confidence</button></th><th><button data-sort="status">Status</button></th><th>Actions</th></tr></thead><tbody id="results"></tbody></table></div></section>
 <section class="export"><h2>Export</h2><div class="controls uploads"><button class="primary" id="send-fulfillment" data-export="fulfillment" hidden>Use confirmed labels in fulfillment</button><button data-export="combined">Download combined PDF</button><button data-export="zip">Download ZIP</button><button data-export="selected">Download selected PDF</button><button data-export="csv">Download CSV report</button><button data-export="packing-report">Download packing report PDF</button><button data-export="print">Print labels</button></div><div class="row uploads"><label><input id="sort-shipping-frequency" type="checkbox"> Print most common items first</label><label><input id="export-code-symbols" type="checkbox"> Use item codes + matching summary symbols instead of names</label></div><p class="muted">Each shipping label stays separate, with one line per item. A matching shape (star, circle, square, and more) identifies its set on the final summary. Every item needs a code.</p><div class="row"><p id="selection"></p><button id="review-unresolved" type="button" hidden>Review unresolved</button><button id="retry-weekly-report" type="button" hidden>Retry saving weekly totals</button><button id="retry-workspace-completion" type="button" hidden>Retry order completion</button></div><p>Use your original label paper size and print at Actual size or 100%. Combined PDFs and printouts keep every non-excluded shipping page and end with a packing report. Unmatched originals keep their original appearance and need item review; they are not counted in the summary or completed as GPOP orders. Duplicates stay excluded. The report-only download uses selected labels, or all ready labels if none are selected.</p></section>
 </div>
-<section class="printer-panel" id="pdf-editor-tool" role="tabpanel" aria-labelledby="pdf-editor-tab" tabindex="0" hidden><iframe id="pdf-editor-frame" title="Label Set Editor" style="width:100%;min-height:85vh;border:0" sandbox="allow-scripts allow-downloads allow-modals"></iframe></section>
+<section class="printer-panel" id="pdf-editor-tool" role="tabpanel" aria-labelledby="pdf-editor-tab" tabindex="0" hidden><label class="drop" id="editor-upload-drop"><strong>Open matched PDF</strong><small>Choose a PDF, or drop it here to edit the set.</small><input id="editor-upload-file" type="file" accept="application/pdf,.pdf" disabled></label><iframe id="pdf-editor-frame" title="Label Set Editor" style="width:100%;min-height:85vh;border:0" sandbox="allow-scripts allow-downloads allow-modals"></iframe></section>
 <section class="printer-panel" id="box-tool" role="tabpanel" aria-labelledby="box-tab" tabindex="0" hidden>
 <iframe id="box-printer" title="Box Label Printer" sandbox="allow-scripts allow-modals"></iframe>
 </section>
@@ -3274,49 +3274,6 @@ $('retry-weekly-report').onclick=()=>{if(!weeklyReportPending)void saveWeeklySal
 </script>
 
 
-<script>
-async function reopenMatchedPDF(file){
- if(!file||operation)return;
- if(file.size>100*1024*1024){$('activity').textContent='Choose a matched PDF smaller than 100 MB.';return;}
- file.reopenMatched=true;file.skipAutoOrientation=true;
- await run(async op=>{
-  const before=data.labels.length;await importPDF([file],op);let recoveredCount=0,reviewCount=0;
-  for(const label of data.labels.slice(before)){
-   cancelled(op);working('Recovering matched items '+(recoveredCount+reviewCount+1)+'…');
-   const page=await label.source.doc.getPage(label.n),view=page.getViewport({scale:1});
-   const footer=await findLabelFooter(label);let recovered=[],usedOCR=false;
-   if(footer){
-    const content=await page.getTextContent(),rows=textRows(page,content).filter(row=>row.x>=footer.left*view.width-1&&row.x<footer.right*view.width&&row.y>=footer.top*view.height&&row.y<footer.bottom*view.height+2);
-    recovered=GPOPMatchedPDF.recover(rows.map(row=>row.str),defaultCatalog.names,canonicalCode);
-    if(!recovered.length){
-     usedOCR=true;
-     try{
-      const api=ensure('Tesseract','OCR');
-      if(!op.ocr)op.ocr=api.createWorker('eng',1,{workerPath:CDN+'tesseract.js@5.1.1/dist/worker.min.js',corePath:CDN+'tesseract.js-core@5.1.1',langPath:CDN+'@tesseract.js-data/eng@1.0.0/4.0.0_best_int',cacheMethod:'none'});
-      const worker=await op.ocr,viewport=page.getViewport({scale:Math.min(3,1800/view.width)}),canvas=create('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
-      try{
-       const job=page.render({canvasContext:canvas.getContext('2d'),viewport,background:'#ffffff'});op.abort=()=>job.cancel();await job.promise;cancelled(op);
-       const crop=create('canvas');crop.width=Math.ceil((footer.right-footer.left)*canvas.width);crop.height=Math.ceil((footer.bottom-footer.top)*canvas.height);
-       try{crop.getContext('2d').drawImage(canvas,footer.left*canvas.width,footer.top*canvas.height,crop.width,crop.height,0,0,crop.width,crop.height);op.abort=()=>void worker.terminate();const result=await worker.recognize(crop);cancelled(op);recovered=GPOPMatchedPDF.recover(result.data.text.split(/\r?\n/),defaultCatalog.names,canonicalCode);}finally{crop.width=0;crop.height=0;}
-      }finally{op.abort=null;canvas.width=0;canvas.height=0;}
-     }catch(error){cancelled(op);/* Keep the original and require manual review if OCR cannot recover the codes. */}
-    }
-   }
-   const fields=Object.fromEntries(Object.keys(F).map(key=>[key,'']));
-   const makeItem=(code,quantity=1)=>({...fields,id:++serial,catalogCode:code,sku:code,workspaceItem:true,workspaceName:catalogDisplayName(code)||code,workspaceVariant:'',quantity,count:String(quantity),desc:catalogDisplayName(code)||code,name:label.info.name||'',geo:label.info.geo,refunded:false,bundleItem:false});
-   const items=recovered.map(item=>makeItem(item.code,item.quantity));
-   const existing=new Set(items.map(item=>item.catalogCode)),catalog=[...new Set(Object.keys(defaultCatalog.names).map(canonicalCode))];
-   label.workspaceItems=[...items,...catalog.filter(code=>!existing.has(code)).map(code=>makeItem(code))];
-   label.items=items;label.manual=true;label.mode='short';label.candidates=[];label.score=items.length&&!usedOCR?100:0;
-   label.status=items.length&&!usedOCR&&!label.info.multiple?'Confirmed':'Needs review';
-   label.reason=label.status==='Confirmed'?'Recovered from the existing matched PDF. Open Edit to change items or text.':footer?'Check the original label and confirm its recovered items before exporting.':'Choose the items and position the text box manually over the old packing text before exporting.';
-   if(label.status==='Confirmed')recoveredCount++;else reviewCount++;
-  }
-  trackDuplicates();
-  $('activity').textContent=(data.labels.length-before)+' shipping label(s) opened. '+recoveredCount+' matches recovered; '+reviewCount+' need review. Old report pages were skipped.'+(pdfEditorMode?' Filter by item or search, then select or remove labels.':' Use Edit on a label to change its items, quantities or text.');
- });
-}
 
-</script>
 <script src="/label-set.js"></script><script src="/depop-tools/pdf-editor.js"></script>
 </body></html>

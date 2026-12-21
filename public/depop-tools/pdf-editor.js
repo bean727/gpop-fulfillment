@@ -18,9 +18,10 @@ if(pdfEditorMode){
  const preview=create('dialog');preview.id='editor-preview';preview.innerHTML='<div class="row spread"><h2 id="editor-preview-title">Label preview</h2><button id="editor-preview-close">Close</button></div><p id="editor-preview-status" role="status"></p><canvas id="editor-preview-canvas" style="display:block;max-width:100%;height:auto;margin:auto;background:white"></canvas>';
  document.body.append(preview);
  $('editor-preview-close').onclick=()=>preview.close();
- $('editor-file').onchange=event=>{const file=event.target.files[0];event.target.value='';void reopenMatchedPDF(file);};
+ $('editor-file').onchange=event=>{const file=event.target.files[0];event.target.value='';void importEditorPDF(file);};
  const drop=$('editor-file').closest('label');
- drop.ondragover=event=>event.preventDefault();drop.ondrop=event=>{event.preventDefault();const file=event.dataTransfer.files[0];if(file && /\.pdf$/i.test(file.name))void reopenMatchedPDF(file);else $('activity').textContent='Choose a PDF file.';};
+ if(location.href==='about:srcdoc')drop.hidden=true;
+ drop.ondragover=event=>event.preventDefault();drop.ondrop=event=>{event.preventDefault();const file=event.dataTransfer.files[0];if(file && /\.pdf$/i.test(file.name))void importEditorPDF(file);else $('activity').textContent='Choose a PDF file.';};
  for(const id of ['editor-search','editor-item','editor-removed'])$(id).addEventListener('input',renderPDFEditor);
  $('editor-select').onclick=()=>{for(const label of editorVisible())data.selected.add(label.id);renderPDFEditor();};
  $('editor-unselect').onclick=()=>{data.selected.clear();renderPDFEditor();};
@@ -28,6 +29,8 @@ if(pdfEditorMode){
  $('editor-download').onclick=()=>void downloadEditorPDF(false);
  $('editor-download-selected').onclick=()=>void downloadEditorPDF(true);
  renderPDFEditor();
+ if(parent!==window)parent.postMessage({type:'gpop:editor-ready'},'*');
+ window.addEventListener('message',event=>{if(event.source!==parent||event.data?.type!=='gpop:editor-file'||!(event.data.bytes instanceof ArrayBuffer)||typeof event.data.name!=='string')return;void importEditorPDF(new File([event.data.bytes],event.data.name,{type:'application/pdf'}));});
 }
 function editorVisible(){return GPOPLabelSet.visible(data.labels,{query:$('editor-search').value,code:$('editor-item').value,removed:$('editor-removed').checked});}
 function renderPDFEditor(){
@@ -51,6 +54,7 @@ function renderPDFEditor(){
  for(const id of ['editor-remove','editor-restore','editor-unselect'])$(id).disabled=!!operation||!data.selected.size;
  $('editor-select').disabled=!!operation||!shown.length;
  $('editor-file').disabled=!!operation;
+ if(parent!==window)parent.postMessage({type:'gpop:editor-busy',busy:!!operation},'*');
  $('editor-download').disabled=!!operation||!remaining.length;
  $('editor-download-selected').disabled=!!operation||!selected.length;
 }
@@ -62,7 +66,7 @@ async function downloadEditorPDF(onlySelected){
  if(operation)return;
  const labels=GPOPLabelSet.exportable(data.labels,onlySelected?data.selected:null),includeReport=$('editor-report').checked;
  if(!labels.length)return;
- if(includeReport&&labels.some(label=>!label.items.length)){$('activity').textContent='Some included labels have no readable items. Turn off the refreshed report to download their original pages.';return;}
+ if(includeReport&&labels.some(label=>!label.items.length||label.editorItemReview)){$('activity').textContent='Some included labels have no readable items. Turn off the refreshed report to download their original pages.';return;}
  await run(async op=>{
   const lib=ensure('PDFLib','pdf-lib'),doc=await lib.PDFDocument.create(),sources=new Map();doc.setTitle('GPOP edited label set');doc.catalog.getOrCreateViewerPreferences().setPrintScaling(lib.PrintScaling.None);
   for(const [index,label] of labels.entries()){cancelled(op);working('Preparing label '+(index+1)+' of '+labels.length+'…',index,labels.length);await tick();if(!sources.has(label.source))sources.set(label.source,await lib.PDFDocument.load(label.source.bytes));const [page]=await doc.copyPages(sources.get(label.source),[label.n-1]);doc.addPage(page);}
@@ -72,15 +76,53 @@ async function downloadEditorPDF(onlySelected){
 }
 // Keep catalog names current without sharing imported files, selections, or download actions.
 if(!pdfEditorMode){
- const editorFrame=$('pdf-editor-frame');
+ const editorFrame=$('pdf-editor-frame'),upload=$('editor-upload-file');
+ const sendFile=async file=>{if(!file||upload.disabled)return;if(!/\.pdf$/i.test(file.name)){upload.value='';return;}upload.disabled=true;try{const bytes=await file.arrayBuffer();editorFrame.contentWindow.postMessage({type:'gpop:editor-file',name:file.name,bytes},'*',[bytes]);}catch{upload.disabled=false;}};
+ upload.onchange=event=>{const file=event.target.files[0];event.target.value='';void sendFile(file);};
+ $('editor-upload-drop').ondragover=event=>event.preventDefault();$('editor-upload-drop').ondrop=event=>{event.preventDefault();void sendFile(event.dataTransfer.files[0]);};
  const sendEditorCatalog=()=>editorFrame.contentWindow?.postMessage({type:'gpop:catalog',names:workspaceCatalogNames,aliases:workspaceCodeAliases,editable:false},'*');
  const sendEditorTheme=()=>editorFrame.contentWindow?.postMessage({type:'gpop:theme',theme:document.documentElement.dataset.theme},'*');
  editorFrame.addEventListener('load',()=>{sendEditorCatalog();sendEditorTheme();if(parent!==window)parent.postMessage({type:'gpop:get-viewport'},'*');});
  window.addEventListener('message',event=>{
   if(event.source===parent&&['gpop:theme','gpop:viewport'].includes(event.data?.type))editorFrame.contentWindow?.postMessage(event.data,'*');
   if(event.source!==editorFrame.contentWindow)return;
+  if(event.data?.type==='gpop:editor-ready')upload.disabled=false;
+  if(event.data?.type==='gpop:editor-busy')upload.disabled=event.data.busy===true;
   if(event.data?.type==='gpop:tools-height'&&Number.isFinite(event.data.height)&&event.data.height>0&&event.data.height<1000000)editorFrame.style.height=(event.data.height+48)+'px';
   if(event.data?.type==='gpop:tools-modal'&&parent!==window)parent.postMessage({type:'gpop:tools-modal',open:event.data.open===true},'*');
  });
  window.addEventListener('message',event=>{if(event.source===parent&&['gpop:catalog','gpop:catalog-saved'].includes(event.data?.type))sendEditorCatalog();});
+}
+
+async function importEditorPDF(file){
+ if(!file||operation)return;
+ if(file.size>100*1024*1024){$('activity').textContent='Choose a PDF smaller than 100 MB.';renderPDFEditor();return;}
+ await run(async op=>{
+  const bytes=new Uint8Array(await file.arrayBuffer()),key=await fingerprint(bytes);cancelled(op);
+  if(data.pdfSeen.has(key)){$('activity').textContent='This PDF is already in the editor.';return;}
+  const loading=loadPDF(bytes);op.abort=()=>loading.destroy();let doc;
+  try{doc=await loading.promise;}finally{op.abort=null;}
+  const source={name:file.name,doc,bytes,count:0,key,pdfLib:null},before=data.labels.length;let reports=0,unreadable=0;
+  data.pdf.push(source);data.pdfSeen.add(key);
+  try{
+   for(let n=1;n<=doc.numPages;n++){
+    cancelled(op);working('Reading page '+n+' of '+doc.numPages+'…',n-1,doc.numPages);if(n%4===1)await tick();
+    const page=await doc.getPage(n);
+    try{
+     const content=await page.getTextContent();cancelled(op);
+     if(GPOPMatchedPDF.isReport(content.items.map(item=>item.str||'').join(' '))){reports++;continue;}
+     const result=GPOPMatchedPDF.footer(content.items,page.getViewport({scale:1}).height,defaultCatalog.names,canonicalCode);
+     const fields=Object.fromEntries(Object.keys(F).map(key=>[key,'']));
+     const items=result.items.map(item=>({...fields,id:++serial,catalogCode:item.code,sku:item.code,workspaceItem:true,workspaceName:catalogDisplayName(item.code)||item.code,quantity:item.quantity,count:String(item.quantity),desc:catalogDisplayName(item.code)||item.code}));
+     const info=parseLabel(textRows(page,content));
+     const matched=items.length>0&&items.reduce((sum,item)=>sum+item.quantity,0)===result.expected;
+     if(!matched)unreadable++;
+     data.labels.push({id:++serial,source,n,info,items,candidates:[],edits:new Map(),custom:'',mode:'short',manual:true,excluded:false,status:matched?'Confirmed':'Needs review',editorItemReview:!matched,reason:matched?'Printed items recovered.':'Item text could not be fully verified. The original page is preserved.'});source.count++;
+    }finally{page.cleanup();}
+   }
+   $('activity').textContent=(data.labels.length-before)+' shipping labels opened; '+reports+' old report pages skipped.'+(unreadable?' '+unreadable+' label(s) have unverified item text; use Preview to check them.':' All printed item counts verified.');
+  }finally{
+   if(!source.count){data.pdf=data.pdf.filter(item=>item!==source);data.pdfSeen.delete(key);await doc.destroy().catch(()=>{});}
+  }
+ });
 }
