@@ -28,6 +28,7 @@ if(pdfEditorMode){
  for(const [id,removed] of [['editor-remove',true],['editor-restore',false]])$(id).onclick=()=>{if(operation)return;for(const label of data.labels)if(data.selected.has(label.id))label.editorRemoved=removed;data.selected.clear();renderPDFEditor();};
  $('editor-download').onclick=()=>void downloadEditorPDF(false);
  $('editor-download-selected').onclick=()=>void downloadEditorPDF(true);
+ document.body.style.visibility='';
  renderPDFEditor();
  if(parent!==window)parent.postMessage({type:'gpop:editor-ready'},'*');
  window.addEventListener('message',event=>{if(event.source!==parent||event.data?.type!=='gpop:editor-file'||!(event.data.bytes instanceof ArrayBuffer)||typeof event.data.name!=='string')return;void importEditorPDF(new File([event.data.bytes],event.data.name,{type:'application/pdf'}));});
@@ -40,7 +41,7 @@ function renderPDFEditor(){
  itemSelect.replaceChildren(new Option('All items',''),new Option('Unreadable / no item match','?'),...codes.map(code=>new Option(code+' — '+(catalogDisplayName(code)||code),code)));
  itemSelect.value=[...itemSelect.options].some(option=>option.value===previous)?previous:'';
  const shown=editorVisible(),remaining=GPOPLabelSet.exportable(data.labels),selected=GPOPLabelSet.exportable(data.labels,data.selected),removed=data.labels.filter(label=>label.editorRemoved);
- $('editor-stats').replaceChildren(...Object.entries({'Labels opened':data.labels.length,'Remaining':remaining.length,'Removed':removed.length,'Selected':selected.length}).map(([name,count])=>{const tile=create('div','','stat');tile.append(create('b',count),create('small',name));return tile;}));
+ $('editor-stats').replaceChildren(...Object.entries({'Labels opened':data.labels.length,'Remaining':remaining.length,'Removed':removed.length,'Selected':data.selected.size}).map(([name,count])=>{const tile=create('div','','stat');tile.append(create('b',count),create('small',name));return tile;}));
  $('editor-count').textContent=shown.length+' shown · '+data.selected.size+' selected · '+remaining.length+' shipping pages remaining';
  const rows=shown.map(label=>{
   const row=create('tr'),cell=create('td'),check=create('input');check.type='checkbox';check.checked=data.selected.has(label.id);check.disabled=!!operation;check.setAttribute('aria-label','Select '+(label.info.name||label.source.name)+' page '+label.n);check.onchange=()=>{check.checked?data.selected.add(label.id):data.selected.delete(label.id);renderPDFEditor();};cell.append(check);
@@ -71,7 +72,7 @@ async function downloadEditorPDF(onlySelected){
   const lib=ensure('PDFLib','pdf-lib'),doc=await lib.PDFDocument.create(),sources=new Map();doc.setTitle('GPOP edited label set');doc.catalog.getOrCreateViewerPreferences().setPrintScaling(lib.PrintScaling.None);
   for(const [index,label] of labels.entries()){cancelled(op);working('Preparing label '+(index+1)+' of '+labels.length+'…',index,labels.length);await tick();if(!sources.has(label.source))sources.set(label.source,await lib.PDFDocument.load(label.source.bytes));const [page]=await doc.copyPages(sources.get(label.source),[label.n-1]);doc.addPage(page);}
   if(includeReport)await GPOPPackingReport.append(doc,labels,lib,{canonical:canonicalCode,name:catalogName,totalLabels:labels.length,check:()=>cancelled(op)});
-  const bytes=await doc.save();cancelled(op);download(bytes,'gpop-edited-label-set.pdf','application/pdf');$('activity').textContent=labels.length+' shipping label(s) ready to download'+(includeReport?' with a refreshed packing report.':'.');
+  const bytes=await doc.save();cancelled(op);await saveEditorPDF(bytes);$('activity').textContent=labels.length+' shipping label(s) ready to download'+(includeReport?' with a refreshed packing report.':'.');
  });
 }
 // Keep catalog names current without sharing imported files, selections, or download actions.
@@ -86,6 +87,10 @@ if(!pdfEditorMode){
  window.addEventListener('message',event=>{
   if(event.source===parent&&['gpop:theme','gpop:viewport'].includes(event.data?.type))editorFrame.contentWindow?.postMessage(event.data,'*');
   if(event.source!==editorFrame.contentWindow)return;
+  if(event.data?.type==='gpop:editor-download'&&event.data.bytes instanceof ArrayBuffer&&event.data.bytes.byteLength<=150*1024*1024){
+   let error='';try{download(event.data.bytes,'gpop-edited-label-set.pdf','application/pdf');}catch(failure){error=failure.message;}
+   editorFrame.contentWindow.postMessage({type:'gpop:editor-downloaded',id:event.data.id,error},'*');
+  }
   if(event.data?.type==='gpop:editor-ready')upload.disabled=false;
   if(event.data?.type==='gpop:editor-busy')upload.disabled=event.data.busy===true;
   if(event.data?.type==='gpop:tools-height'&&Number.isFinite(event.data.height)&&event.data.height>0&&event.data.height<1000000)editorFrame.style.height=(event.data.height+48)+'px';
@@ -124,5 +129,18 @@ async function importEditorPDF(file){
   }finally{
    if(!source.count){data.pdf=data.pdf.filter(item=>item!==source);data.pdfSeen.delete(key);await doc.destroy().catch(()=>{});}
   }
+ });
+}
+
+let editorDownloadSequence=0;
+async function saveEditorPDF(bytes){
+ if(location.href!=='about:srcdoc'){download(bytes,'gpop-edited-label-set.pdf','application/pdf');return;}
+ const id='editor-'+Date.now()+'-'+(++editorDownloadSequence);
+ await new Promise((resolve,reject)=>{
+  const done=event=>{if(event.source!==parent||event.data?.type!=='gpop:editor-downloaded'||event.data.id!==id)return;clearTimeout(timer);window.removeEventListener('message',done);event.data.error?reject(Error(event.data.error)):resolve();};
+  const timer=setTimeout(()=>{window.removeEventListener('message',done);reject(Error('The download did not start. Please try again.'));},10000);
+  window.addEventListener('message',done);
+  const buffer=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+  parent.postMessage({type:'gpop:editor-download',id,bytes:buffer},'*',[buffer]);
  });
 }

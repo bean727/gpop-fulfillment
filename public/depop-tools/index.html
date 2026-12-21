@@ -364,6 +364,7 @@ function selectTool(selected) {
   }
   if(selected==='pdf-editor-tab' && !$('pdf-editor-frame').srcdoc){
     const copy=document.documentElement.cloneNode(true);
+    copy.querySelector('body').style.visibility='hidden';
     copy.querySelector('#shipping-tool').hidden=false;copy.querySelector('#pdf-editor-tool').hidden=true;
     for(const script of copy.querySelectorAll('script:not([src])'))script.textContent=script.textContent.replace("const pdfEditorMode=new URLSearchParams(location.search).get('mode')==='pdf-editor';",'const pdfEditorMode=true;');
     $('pdf-editor-frame').srcdoc='<!doctype html>'+copy.outerHTML;
