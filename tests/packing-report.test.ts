@@ -7,8 +7,8 @@ const item=(code:string,quantity=1)=>({catalogCode:code,workspaceItem:true,quant
 it('keeps separate item lines on shipping labels and aggregates only in the ending summary',()=>{
  const labels=[{items:[item('B2'),item('B2'),item('N3')]},{items:[item('B2')]}];
  const markers=report.markers(labels);
- expect(report.compactLines(labels[0],markers)).toEqual(['●  B2','●  B2','●  N3']);
- expect(report.compactLines(labels[1],markers)).toEqual(['★  B2']);
+ expect(report.compactLines(labels[0],markers)).toEqual(['★  B2','★  B2','★  N3']);
+ expect(report.compactLines(labels[1],markers)).toEqual(['●  B2']);
  expect(report.summarize(labels).groups.find((g:any)=>g.items.length===2).text).toBe('B2 x2 + N3');
  expect(labels[0].items).toHaveLength(3);
 });
@@ -41,9 +41,9 @@ it('preserves unmatched original pages in an 83-page combined PDF and counts con
 it('uses matching shape symbols for exact sets, including quantities, across export subsets',()=>{
  const labels=[{items:[item('B2')]},{items:[item('N3'),item('B2')]},{items:[item('B2',2)]},{items:[item('B2'),item('N3')]}];
  const markers=report.markers(labels);
- expect(report.compactText(labels[1],markers)).toBe('★  B2 + N3');
- expect(report.compactText(labels[3],markers)).toBe('★  B2 + N3');
- expect(report.compactText(labels[0],markers)).toBe('●  B2');
+ expect(report.compactText(labels[1],markers)).toBe('●  B2 + N3');
+ expect(report.compactText(labels[3],markers)).toBe('●  B2 + N3');
+ expect(report.compactText(labels[0],markers)).toBe('★  B2');
  expect(report.compactText(labels[2],markers)).toBe('■  B2 x2');
  expect(()=>report.markers([{items:[{name:'Uncoded item'}]}])).toThrow('No existing code could be matched for: Uncoded item');
 });
@@ -89,4 +89,10 @@ it('appends compact 4x6 report pages after the shipping pages without changing t
 it('builds a standalone PDF and keeps very long combinations inside paginated pages',async()=>{
  const bytes=await report.build([{items:Array.from({length:80},(_,i)=>item('LONGCODE'+i))}],PDFLib);
  const output=await PDFLib.PDFDocument.load(bytes);expect(output.getPageCount()).toBeGreaterThan(1);
+});
+
+it('keeps report sets in first-appearance order rather than sorting by code or frequency',()=>{
+ const labels=[{items:[item('N3')]},...Array.from({length:5},()=>({items:[item('B2')]})),{items:[item('N3'),item('B2')]},{items:[item('N3')]}];
+ expect(report.summarize(labels).groups.map((g:any)=>g.text)).toEqual(['N3','B2','B2 + N3']);
+ expect(report.summarize([...labels].reverse()).groups.map((g:any)=>g.text)).toEqual(['N3','B2 + N3','B2']);
 });

@@ -18,7 +18,8 @@
    if(!sets.has(key))sets.set(key,{key,text:items.map(i=>i.display+(i.quantity>1?' x'+i.quantity:'')).join(' + '),packages:0,units:0,items});
    const group=sets.get(key);group.packages++;group.units+=itemUnits;packages++;units+=itemUnits;
   }
-  return {packages,units,groups:[...sets.values()].sort((a,b)=>b.packages-a.packages||a.text.localeCompare(b.text,'en',{numeric:true}))};
+  // Map insertion order follows the first occurrence in the final exported label sequence.
+  return {packages,units,groups:[...sets.values()]};
  }
  function resolveCodes(labels,names,canonical=code=>code,aliases=[],displayName=()=> ''){
   const normalize=value=>String(value||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
