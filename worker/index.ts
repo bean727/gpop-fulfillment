@@ -15,7 +15,7 @@ export async function importLabelLink(request: Request, fetcher: typeof fetch = 
     url = vintedLabelURL(parsed.url);
   } catch { return fail("Paste a valid, direct Vinted shipping-label PDF link."); }
   try {
-    const auth = await fetcher(AUTH_ORIGIN + "/auth/v1/user", { headers: { Authorization: authorization, apikey }, signal: AbortSignal.timeout(10000), redirect: "error" });
+    const auth = await fetcher(AUTH_ORIGIN + "/auth/v1/user", { headers: { Authorization: authorization, apikey }, signal: AbortSignal.timeout(10000), redirect: "manual" });
     if (auth.status >= 500) return fail("Sign-in service is temporarily unavailable. Try again shortly.", 503);
     if (!auth.ok || typeof (await auth.json() as { id?: unknown }).id !== "string") return fail("Sign in again to import a label link.", 401);
   } catch { return fail("Could not check your sign-in. Try again shortly.", 503); }

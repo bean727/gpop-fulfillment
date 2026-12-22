@@ -44,3 +44,14 @@ it('keeps static application assets working',async()=>{
  const assets={fetch:vi.fn(async()=>new Response('existing site'))};const req=new Request(app+'/depop-tools/');
  expect(await(await worker.fetch(req,{ASSETS:assets})).text()).toBe('existing site');expect(assets.fetch).toHaveBeenCalledWith(req);
 });
+
+it('uses the deployed runtime-compatible redirect mode for the authentication request',async()=>{
+ const fetcher=vi.fn(async (_url:any,options:any)=>{
+  if(options.redirect==='error')throw new TypeError('Unsupported redirect mode');
+  return Response.json({error:'invalid token'},{status:401});
+ });
+ const response=await importLabelLink(request(),fetcher);
+ expect(response.status).toBe(401);
+ expect(fetcher).toHaveBeenCalledTimes(1);
+ expect(fetcher.mock.calls[0][1].redirect).toBe('manual');
+});
