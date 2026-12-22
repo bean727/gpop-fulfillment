@@ -42,6 +42,7 @@ import {authPersistence} from "./api";
 import {InstallSettings, useOnline} from "./AppComfort";
 import ShortcutSharing from "./ShortcutSharing";
 import SharedLabelReceiver from "./SharedLabelReceiver";
+import LabelLinkImport from "./LabelLinkImport";
 import ShippingLabelEditor from "./ShippingLabelEditor";
 import AccountSwitcher from "./AccountSwitcher";
 import { accountStore, signOutCurrentAccount } from "./accountAuth";
@@ -3085,6 +3086,7 @@ function FulfillmentForm({
   onSubmit: (p: Row) => Promise<void>;
 }) {
   const online=useOnline();
+  const [labelLinkBusy,setLabelLinkBusy]=useState(false);
   const headingRef=useRef<HTMLHeadingElement>(null), errorRef=useRef<HTMLParagraphElement>(null);
   const previousStep=useRef(1);
   const [step, setStep] = useState(1),
@@ -3102,7 +3104,7 @@ function FulfillmentForm({
     [previews, setPreviews] = useState<string[]>([]);
   useEffect(()=>{if(previousStep.current!==step){previousStep.current=step;headingRef.current?.focus({preventScroll:true});headingRef.current?.scrollIntoView({block:"start",behavior:"instant"});}},[step]);
   useEffect(()=>{if(error){errorRef.current?.focus({preventScroll:true});errorRef.current?.scrollIntoView({block:"nearest",behavior:"instant"});}},[error]);
-  useEffect(() => { onSavingChange(saving); return () => onSavingChange(false); }, [saving, onSavingChange]);
+  useEffect(() => { onSavingChange(saving || labelLinkBusy); return () => onSavingChange(false); }, [saving, labelLinkBusy, onSavingChange]);
   const key = useRef(crypto.randomUUID()),
     paths = useRef<Row[]>([]);
   const [bundleItems,setBundleItems]=useState<{key:string;vid:string;quantity:number;search:string}[]>([]);
@@ -3136,6 +3138,7 @@ function FulfillmentForm({
     setError("");
   };
   const next = () => {
+    if(labelLinkBusy)return;
     setError("");
     if (step === 1 && (!vid || !selectionValid || available < 1 || !bundleValid(false))) {
       setError(uncredited ? "Choose an available product for uncredited shipping." : "Choose a product with available credits.");
@@ -3156,7 +3159,7 @@ function FulfillmentForm({
     setStep(step + 1);
   };
   const submit = async () => {
-    if (saving) return;
+    if (saving || labelLinkBusy) return;
     if(!online){setError("Reconnect to the internet before submitting. Your current selections are still here.");return;}
     if (!selectionValid || !positiveInteger(quantity) || quantity > available || !bundleValid(true) || !files.length) {
       setError("Review the selected product, permission, quantity, and labels before submitting.");
@@ -3290,7 +3293,7 @@ function FulfillmentForm({
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
-                pick(Array.from(e.dataTransfer.files));
+                if(!labelLinkBusy)pick(Array.from(e.dataTransfer.files));
               }}
             >
               <Upload size={30} />
@@ -3301,10 +3304,15 @@ function FulfillmentForm({
               <input
                 type="file"
                 accept="application/pdf,image/png,image/jpeg"
+                disabled={labelLinkBusy}
                 multiple
                 onChange={(e) => pick(Array.from(e.target.files || []))}
               />
             </label>
+            <LabelLinkImport disabled={saving || files.length >= 10 || !online} onBusyChange={setLabelLinkBusy} onFile={file => {
+              if(files.length>=10||!validLabel(file)){setError("Choose up to 10 PDF, PNG, or JPG files, up to 10 MB each.");return;}
+              setFiles(current=>[...current,file]);setOriginalFiles(current=>[...current,file]);paths.current=[];key.current=crypto.randomUUID();setError("");
+            }} />
             <div className="label-previews">
               {files.map((f, i) => (
                 <div key={i}>
@@ -3388,24 +3396,24 @@ function FulfillmentForm({
           </p>
         )}
         <div className="form-actions">
-          <button type="button" className="secondary add-bundle-item" disabled={saving||bundleItems.length>=19} onClick={()=>{setBundleItems(current=>[...current,{key:crypto.randomUUID(),vid:"",quantity:1,search:""}]);key.current=crypto.randomUUID();setStep(1);}}><Plus size={16}/> Add another item</button>
+          <button type="button" className="secondary add-bundle-item" disabled={saving||labelLinkBusy||bundleItems.length>=19} onClick={()=>{setBundleItems(current=>[...current,{key:crypto.randomUUID(),vid:"",quantity:1,search:""}]);key.current=crypto.randomUUID();setStep(1);}}><Plus size={16}/> Add another item</button>
           {step > 1 && (
             <button
               className="secondary"
-              disabled={saving}
+              disabled={saving || labelLinkBusy}
               onClick={() => setStep(step - 1)}
             >
               Back
             </button>
           )}
           {step < 5 ? (
-            <button className="primary" onClick={next}>
+            <button className="primary" disabled={labelLinkBusy} onClick={next}>
               Continue <ArrowRight size={16} />
             </button>
           ) : (
             <button
               className="primary"
-              disabled={saving || !online}
+              disabled={saving || labelLinkBusy || !online}
               onClick={() => void submit()}
             >
               {saving ? "Submitting…" : "Submit fulfillment request"}

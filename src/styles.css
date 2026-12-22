@@ -2507,3 +2507,9 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .weekly-report-controls {display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:20px 0}.weekly-report-controls .field{margin:0}.weekly-report-summary{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 0}.weekly-reports td:nth-child(2){white-space:normal;min-width:150px}.weekly-reports .table-wrap{margin-top:12px}
 
 .fulfillment-form .form-actions{flex-wrap:wrap}.fulfillment-form .form-actions .add-bundle-item{flex-basis:100%;justify-content:center}
+
+.label-link-import { margin:20px 0; padding:18px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
+.label-link-import .field { margin-bottom:12px; }
+.label-link-import input { width:100%; min-width:0; }
+.label-link-import .controls { display:flex; flex-wrap:wrap; gap:10px; }
+.label-link-import p { margin:12px 0 0; overflow-wrap:anywhere; }

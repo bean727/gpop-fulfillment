@@ -1,5 +1,9 @@
 name = "gpop-fulfillment"
+main = "worker/index.ts"
 compatibility_date = "2026-11-03"
 
 [assets]
 directory = "./dist"
+
+binding = "ASSETS"
+run_worker_first = ["/api/label-link"]
