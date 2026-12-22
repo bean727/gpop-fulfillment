@@ -3396,7 +3396,7 @@ function FulfillmentForm({
           </p>
         )}
         <div className="form-actions">
-          <button type="button" className="secondary add-bundle-item" disabled={saving||labelLinkBusy||bundleItems.length>=19} onClick={()=>{setBundleItems(current=>[...current,{key:crypto.randomUUID(),vid:"",quantity:1,search:""}]);key.current=crypto.randomUUID();setStep(1);}}><Plus size={16}/> Add another item</button>
+          {step === 1 && (<button type="button" className="secondary add-bundle-item" disabled={saving||labelLinkBusy||bundleItems.length>=19} onClick={()=>{setBundleItems(current=>[...current,{key:crypto.randomUUID(),vid:"",quantity:1,search:""}]);key.current=crypto.randomUUID();setStep(1);}}><Plus size={16}/> Add another item</button>)}
           {step > 1 && (
             <button
               className="secondary"
