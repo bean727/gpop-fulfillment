@@ -46,6 +46,13 @@ import ProductEditor from "./ProductEditor";
 import {AccessibilitySettings,useAccessibility} from "./Accessibility";
 import WhatsNew from "./WhatsNew";
 import ProductHistory from "./ProductHistory";
+import {readShippingPreferences,writeShippingPreferences,rememberShippingItem} from "./shippingPreferences";
+import {uploadShippingLabels} from "./shippingUploads";
+import type {UploadState,UploadedLabel} from "./shippingUploads";
+import {moveEntry} from "./productImprovements";
+import {readDraft,writeDraft,removeDraft} from "./deviceDrafts";
+import {validShippingDraft} from "./shippingDrafts";
+import type {ShippingDraft} from "./shippingDrafts";
 import ProductCategoryField from "./ProductCategoryField";
 import {missingProductDetails} from "./productImprovements";
 import {createProductDraftSaver} from "./productDraftSave";
@@ -261,6 +268,7 @@ export default function App() {
     [modal, setModal] = useState<ReactNode>(null),
     [matchedLabels, setMatchedLabels] = useState<File[]>([]),
     [sharedReadyId, setSharedReadyId] = useState(""),
+    [shippingProgress,setShippingProgress]=useState(""),
     [toolsOpened, setToolsOpened] = useState(false),
     [showDeleted, setShowDeleted] = useState(false),
     [showDeletedCredits, setShowDeletedCredits] = useState(false),
@@ -2125,10 +2133,13 @@ export default function App() {
   else if (page === "Submit Shipping Label")
     content = (
       <FulfillmentForm
-        key={sharedReadyId || "regular"}
-        initialMarketplace="Vinted"
+        key={(session?.user.id||"anonymous")+(sharedReadyId || "regular")}
+        accountId={session?.user.id||""}
+        images={rows("product_images").map(image=>({...image,url:assetUrls[image.path]}))}
+        initialMarketplace={sharedReadyId?"Vinted":undefined}
         initialLabels={matchedLabels}
         onSavingChange={setBusy}
+        onProgressChange={setShippingProgress}
         openDepopTools={() => navigate("Depop Tools")}
         balances={balanceRows}
         products={rows("products")}
@@ -2984,7 +2995,7 @@ export default function App() {
       {busy && !refreshAfterSave && (
         <div className="busy-cover" role="status">
           <div className="spinner" />
-          Saving securely…
+          {shippingProgress||'Saving securely…'}
         </div>
       )}
       {error && (
@@ -3061,10 +3072,13 @@ function Profit({ cost, resale }: { cost: number; resale: number }) {
   );
 }
 
-function FulfillmentForm({
+export function FulfillmentForm({
+  accountId,
+  images,
   initialLabels,
   initialMarketplace,
   onSavingChange,
+  onProgressChange,
   openDepopTools,
   balances,
   products,
@@ -3074,9 +3088,12 @@ function FulfillmentForm({
   productName,
   onSubmit,
 }: {
+  accountId: string;
+  images: Row[];
   initialLabels: File[];
   initialMarketplace?: string;
   onSavingChange: (saving: boolean) => void;
+  onProgressChange?: (message:string)=>void;
   openDepopTools: () => void;
   balances: Row[];
   products: Row[];
@@ -3087,6 +3104,9 @@ function FulfillmentForm({
   onSubmit: (p: Row) => Promise<void>;
 }) {
   const online=useOnline();
+  const [preferences,setPreferences]=useState(()=>readShippingPreferences(accountId));
+  const [choiceScope,setChoiceScope]=useState('all'),[presetName,setPresetName]=useState(''),[uploadStates,setUploadStates]=useState<UploadState[]>([]);
+  useEffect(()=>writeShippingPreferences(accountId,preferences),[accountId,preferences]);
   const [labelLinkBusy,setLabelLinkBusy]=useState(false);
   const headingRef=useRef<HTMLHeadingElement>(null), errorRef=useRef<HTMLParagraphElement>(null);
   const previousStep=useRef(1);
@@ -3097,7 +3117,7 @@ function FulfillmentForm({
     [quantity, setQuantity] = useState(1),
     [files, setFiles] = useState<File[]>(initialLabels),
     [originalFiles, setOriginalFiles] = useState<File[]>(initialLabels),
-    [marketplace, setMarketplace] = useState(initialMarketplace || "Vinted"),
+    [marketplace, setMarketplace] = useState(initialMarketplace || preferences.marketplace || "Vinted"),
     [orderId, setOrderId] = useState(""),
     [notes, setNotes] = useState(""),
     [error, setError] = useState(""),
@@ -3106,8 +3126,9 @@ function FulfillmentForm({
   useEffect(()=>{if(previousStep.current!==step){previousStep.current=step;headingRef.current?.focus({preventScroll:true});headingRef.current?.scrollIntoView({block:"start",behavior:"instant"});}},[step]);
   useEffect(()=>{if(error){errorRef.current?.focus({preventScroll:true});errorRef.current?.scrollIntoView({block:"nearest",behavior:"instant"});}},[error]);
   useEffect(() => { onSavingChange(saving || labelLinkBusy); return () => onSavingChange(false); }, [saving, labelLinkBusy, onSavingChange]);
-  const key = useRef(crypto.randomUUID()),
-    paths = useRef<Row[]>([]);
+  useEffect(()=>{if(labelLinkBusy)onProgressChange?.('Importing PDF from link...');return()=>onProgressChange?.('');},[labelLinkBusy,onProgressChange]);
+  const key = useRef<string>(crypto.randomUUID()),
+    paths = useRef<UploadedLabel[]>([]);
   const [bundleItems,setBundleItems]=useState<{key:string;vid:string;quantity:number;search:string}[]>([]);
   const updateBundle=(id:string,change:Partial<{vid:string;quantity:number;search:string}>)=>{setBundleItems(current=>current.map(item=>item.key===id?{...item,...change}:item));key.current=crypto.randomUUID();};
   const bundleChoices=shippingChoices(products,variants,balances,catalogCodes,uncredited,"");
@@ -3118,10 +3139,37 @@ function FulfillmentForm({
     ? selectedVariant && selectedVariant.track_stock!==false ? selectedVariant.stock - selectedVariant.committed : 100000
     : balances.find((b) => b.variant_id === vid)?.available || 0;
   const allChoices = shippingChoices(products, variants, balances, catalogCodes, uncredited, "");
-  const choices = shippingChoices(products, variants, balances, catalogCodes, uncredited, itemSearch);
+  const choices = shippingChoices(products, variants, balances, catalogCodes, uncredited, itemSearch).filter(choice=>choiceScope==='all'||(choiceScope==='favorites'?preferences.favorites:preferences.recent).includes(choice.id));
+  if(choiceScope==='recent')choices.sort((a,b)=>preferences.recent.indexOf(a.id)-preferences.recent.indexOf(b.id));
+  const chooseItem=(id:string)=>{setVid(id);setQuantity(1);key.current=crypto.randomUUID();if(id)setPreferences(current=>rememberShippingItem(current,id));};
+  const photoFor=(id:string)=>{const variant=variants.find(variant=>variant.id===id);return images.find(image=>image.product_id===(variant?.product_id||id))?.url;};
+  const applyPreset=(id:string)=>{
+    const preset=preferences.presets.find(preset=>preset.id===id);if(!preset)return;
+    const allowed=shippingChoices(products,variants,balances,catalogCodes,preset.uncredited,'');
+    if(preset.uncredited&&!allowUncredited||preset.items.some(item=>!allowed.some(choice=>choice.id===item.vid&&choice.available>=item.quantity))){setError('This saved bundle needs review. A product, stock level, credit balance or permission has changed.');return;}
+    setUncredited(preset.uncredited);setVid(preset.items[0].vid);setQuantity(preset.items[0].quantity);setBundleItems(preset.items.slice(1).map(item=>({...item,key:crypto.randomUUID(),search:''})));key.current=crypto.randomUUID();setError('');
+  };
   const selectedChoice = allChoices.find((choice) => choice.id === vid);
   const selectedName = selectedChoice?.name || productName(vid);
   const selectionValid = !!selectedProduct && !selectedProduct.archived && (!uncredited || allowUncredited);
+  const draftKey=`shipping:${accountId}`;
+  const [recoverableDraft,setRecoverableDraft]=useState<{savedAt:number;value:ShippingDraft}|null>(null),[draftSavedAt,setDraftSavedAt]=useState(''),[draftWarning,setDraftWarning]=useState('');
+  const submitted=useRef(false),dirty=!!(vid||bundleItems.length||files.length||orderId||notes);
+  const latestDraft=useRef<ShippingDraft>(null!);
+  latestDraft.current={vid,quantity,uncredited,bundleItems,files,originalFiles,marketplace,orderId,notes,idempotencyKey:key.current,uploaded:paths.current};
+  const dirtyRef=useRef(dirty);dirtyRef.current=dirty;
+  useEffect(()=>{let active=true;void readDraft<ShippingDraft>(draftKey).then(draft=>{if(active&&draft&&validShippingDraft(draft.value))setRecoverableDraft(draft);}).catch(()=>{});return()=>{active=false;};},[draftKey]);
+  useEffect(()=>{
+    if(!dirty||recoverableDraft||submitted.current)return;
+    const timer=setTimeout(()=>{void writeDraft(draftKey,latestDraft.current).then(()=>setDraftSavedAt(new Date().toLocaleTimeString())).catch(()=>setDraftWarning('This device could not save your label draft. Keep this page open until you submit.'));},500);
+    return()=>clearTimeout(timer);
+  },[vid,quantity,uncredited,bundleItems,files,originalFiles,marketplace,orderId,notes,uploadStates,recoverableDraft,dirty,draftKey]);
+  useEffect(()=>()=>{if(dirtyRef.current&&!submitted.current)void writeDraft(draftKey,latestDraft.current).catch(()=>{});},[draftKey]);
+  useEffect(()=>{if(!dirty)return;const leave=(event:BeforeUnloadEvent)=>{if(!submitted.current){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',leave);return()=>window.removeEventListener('beforeunload',leave);},[dirty]);
+  const restoreDraft=()=>{
+    const draft=recoverableDraft?.value;if(!draft)return;
+    setVid(draft.vid);setQuantity(draft.quantity);setUncredited(draft.uncredited&&allowUncredited);setBundleItems(draft.bundleItems);setFiles(draft.files);setOriginalFiles(draft.originalFiles);setMarketplace(draft.marketplace);setOrderId(draft.orderId);setNotes(draft.notes);key.current=draft.idempotencyKey;paths.current=draft.uploaded;setRecoverableDraft(null);setStep(1);setError('');
+  };
   useEffect(() => {
     const urls = files.map((f) => URL.createObjectURL(f));
     setPreviews(urls);
@@ -3169,20 +3217,11 @@ function FulfillmentForm({
     setSaving(true);
     setError("");
     try {
-      if (paths.current.length === 0) {
-        for (const f of files) {
-          paths.current.push({
-            path: await upload("shipping-labels", f),
-            name: f.name,
-          });
-        }
-      } else if (paths.current.length < files.length) {
-        for (const f of files.slice(paths.current.length))
-          paths.current.push({
-            path: await upload("shipping-labels", f),
-            name: f.name,
-          });
-      }
+      await uploadShippingLabels(files,paths.current,file=>upload("shipping-labels",file),states=>{
+        setUploadStates(states);const index=states.indexOf('uploading');onProgressChange?.(index>=0?`Uploading label ${index+1} of ${files.length}: ${files[index].name}`:'Labels uploaded. Submitting request...');
+      });
+      setPreferences(current=>({...current,marketplace}));
+      submitted.current=true;
       await onSubmit({
         items:[{variant_id:selectedVariant?.id||null,product_id:selectedProduct?.id,quantity,uncredited},...bundleItems.map(item=>{const variant=variants.find(v=>v.id===item.vid);return {variant_id:variant?.id||null,product_id:variant?.product_id||item.vid,quantity:item.quantity,uncredited};})],
         variant_id: selectedVariant?.id || null,
@@ -3195,14 +3234,18 @@ function FulfillmentForm({
         notes,
         idempotency_key: key.current,
       });
+      await removeDraft(draftKey).catch(()=>{});
     } catch (e) {
+      submitted.current=false;
       setError((e as Error).message);
     } finally {
+      onProgressChange?.('');
       setSaving(false);
     }
   };
   return (
     <div className="panel fulfillment-form">
+      {recoverableDraft&&<section className="info draft-recovery"><strong>Unfinished shipping submission found</strong><p>Saved on this device {new Date(recoverableDraft.savedAt).toLocaleString()}. Restoring replaces the current selections and labels.</p><div className="button-row"><button type="button" onClick={restoreDraft}>Restore shipping draft</button><button type="button" onClick={()=>{setRecoverableDraft(null);void removeDraft(draftKey).catch(()=>{});}}>Discard saved draft</button></div></section>}
       <div className="panel-heading">
         <p>{files.length ? `${files.length} label file(s) ready to review.` : "Preparing Depop orders?"}</p>
         <button type="button" onClick={openDepopTools}>Open Depop Tools</button>
@@ -3236,6 +3279,7 @@ function FulfillmentForm({
         </h2>
         {step === 1 && (
           <>
+          <details className="shipping-shortcuts"><summary>Saved item shortcuts</summary><div className="button-row">{[['all','All items'],['favorites','Favorites'],['recent','Recent']].map(([value,label])=><button type="button" key={value} className={choiceScope===value?'primary':'secondary'} onClick={()=>setChoiceScope(value)}>{label}</button>)}</div><p className="muted">Favorites and recent selections stay on this device for your account.</p>{preferences.presets.map(preset=><div className="button-row" key={preset.id}><button type="button" onClick={()=>applyPreset(preset.id)}>Use bundle: {preset.name}</button><button type="button" className="secondary small" onClick={()=>setPreferences(current=>({...current,presets:current.presets.filter(saved=>saved.id!==preset.id)}))}>Remove preset</button></div>)}</details>
           {allowUncredited && <Field label="Fulfillment type">
             <select value={uncredited ? "uncredited" : "credited"} onChange={(e) => {
               setUncredited(e.target.value === "uncredited"); setBundleItems([]); setVid(""); setItemSearch(""); setQuantity(1); key.current = crypto.randomUUID();
@@ -3252,8 +3296,7 @@ function FulfillmentForm({
             <select
               value={vid}
               onChange={(e) => {
-                setVid(e.target.value);
-                key.current = crypto.randomUUID();
+                chooseItem(e.target.value);
               }}
             >
               <option value="">Select a product</option>
@@ -3264,9 +3307,11 @@ function FulfillmentForm({
             </select>
           </Field>
           <p className="muted" role="status">{choices.length ? `${choices.length} matching item${choices.length === 1 ? "" : "s"}` : "No matching items. Try another code or name."}{selectedChoice && !choices.some((choice) => choice.id === vid) ? ` Selected: ${selectedName}.` : ""}</p>
-          {bundleItems.map((item,index)=><div className="bundle-item" key={item.key}><div className="bundle-item-heading"><strong>Item {index+2}</strong><button type="button" className="secondary small" onClick={()=>{setBundleItems(current=>current.filter(i=>i.key!==item.key));key.current=crypto.randomUUID();}}>Remove item</button></div><Field label={`Search item ${index+2}`}><input type="search" value={item.search} onChange={e=>updateBundle(item.key,{search:e.target.value})} placeholder="Search code or name" /></Field><Field label={`Product & variant for item ${index+2}`}><select value={item.vid} onChange={e=>updateBundle(item.key,{vid:e.target.value,quantity:1})}><option value="">Select another item</option>{bundleChoices.filter(c=>c.id===item.vid||shippingChoices(products,variants,balances,catalogCodes,uncredited,item.search).some(match=>match.id===c.id)).map(c=><option key={c.id} value={c.id} disabled={c.available<1||c.id===vid||bundleItems.some(i=>i.key!==item.key&&i.vid===c.id)}>{c.name}</option>)}</select></Field></div>)}
+          {selectedChoice&&<div className="shipping-selected-item">{photoFor(vid)&&<img src={photoFor(vid)} alt={selectedName}/>}<button type="button" className="secondary small" onClick={()=>setPreferences(current=>({...current,favorites:current.favorites.includes(vid)?current.favorites.filter(id=>id!==vid):[...current.favorites,vid].slice(-100)}))}>{preferences.favorites.includes(vid)?'Remove favorite':'Save favorite'}</button></div>}
+          {bundleItems.map((item,index)=><div className="bundle-item" key={item.key}><div className="bundle-item-heading"><strong>Item {index+2}</strong><button type="button" className="secondary small" aria-label={`Move item ${index+2} earlier`} onClick={()=>{if(index===0){const prior={vid,quantity};setVid(item.vid);setQuantity(item.quantity);setBundleItems(current=>current.map((entry,i)=>i===0?{...entry,...prior}:entry));}else setBundleItems(current=>moveEntry(current,index,index-1));key.current=crypto.randomUUID();}}>Move up</button><button type="button" className="secondary small" aria-label={`Move item ${index+2} later`} disabled={index===bundleItems.length-1} onClick={()=>{setBundleItems(current=>moveEntry(current,index,index+1));key.current=crypto.randomUUID();}}>Move down</button><button type="button" className="secondary small" onClick={()=>{setBundleItems(current=>current.filter(i=>i.key!==item.key));key.current=crypto.randomUUID();}}>Remove item</button></div>{photoFor(item.vid)&&<img className="shipping-item-thumb" src={photoFor(item.vid)} alt={bundleChoices.find(choice=>choice.id===item.vid)?.name||'Selected item'}/>}<Field label={`Search item ${index+2}`}><input type="search" value={item.search} onChange={e=>updateBundle(item.key,{search:e.target.value})} placeholder="Search code or name" /></Field><Field label={`Product & variant for item ${index+2}`}><select value={item.vid} onChange={e=>updateBundle(item.key,{vid:e.target.value,quantity:1})}><option value="">Select another item</option>{bundleChoices.filter(c=>c.id===item.vid||shippingChoices(products,variants,balances,catalogCodes,uncredited,item.search).some(match=>match.id===c.id)).map(c=><option key={c.id} value={c.id} disabled={c.available<1||c.id===vid||bundleItems.some(i=>i.key!==item.key&&i.vid===c.id)}>{c.name}</option>)}</select></Field></div>)}
           </>
         )}
+        {step === 1&&vid&&bundleItems.length>0&&<details className="shipping-shortcuts"><summary>Save this bundle for next time</summary><label className="field"><span>Bundle name</span><input value={presetName} onChange={event=>setPresetName(event.target.value)} maxLength={60} placeholder="e.g. Bracelet + necklace"/></label><button type="button" className="secondary" disabled={!presetName.trim()||!selectionValid||!positiveInteger(quantity)||quantity>available||!bundleValid(true)} onClick={()=>{setPreferences(current=>({...current,presets:[...current.presets,{id:crypto.randomUUID(),name:presetName.trim(),uncredited,items:[{vid,quantity},...bundleItems.map(item=>({vid:item.vid,quantity:item.quantity}))]}].slice(-20)}));setPresetName('');}}>Save bundle preset</button></details>}
         {step === 2 && (
           <>
             <Field label={uncredited ? selectedVariant && selectedVariant.track_stock!==false ? `Quantity (${available} units available)` : "Quantity (∞)" : `Quantity (${available} credits available)`}>
@@ -3365,6 +3410,7 @@ function FulfillmentForm({
         )}
         {step === 5 && (
           <>
+            <ul className="shipping-review-checklist"><li><Check size={15}/> Products and quantities selected</li><li><Check size={15}/> {files.length} label file(s) ready</li><li><Check size={15}/> Marketplace: {marketplace}</li><li><Check size={15}/> {uncredited?'Uncredited permission enabled; credits stay unchanged':'Credit availability checked again on submission'}</li></ul>
             <div className="review-list">
               <span>
                 Product<strong>{selectedName}</strong>
@@ -3392,12 +3438,15 @@ function FulfillmentForm({
             </div>
           </>
         )}
+        {!!uploadStates.length&&<div className="shipping-upload-progress" aria-live="polite">{files.map((file,index)=><p key={index}>{file.name}: <strong>{({ready:'Waiting',uploading:'Uploading...',uploaded:'Uploaded',failed:'Failed - retry sends only missing files'})[uploadStates[index]||'ready']}</strong></p>)}</div>}
         {error && (
           <p ref={errorRef} className="form-error" role="alert" tabIndex={-1}>
             {error}
           </p>
         )}
+        <p className="field-help" role="status">{draftWarning|| (draftSavedAt?`Shipping draft saved on this device at ${draftSavedAt}. Drafts expire after 14 days.`:'Your unfinished submission and selected labels can be saved on this device.')}</p>
         <div className="form-actions">
+          <button type="button" className="secondary" disabled={saving||labelLinkBusy||!dirty} onClick={()=>{void writeDraft(draftKey,latestDraft.current).then(()=>setDraftSavedAt(new Date().toLocaleTimeString())).catch(()=>setDraftWarning('The shipping draft could not be saved on this device.'));}}>Save shipping draft</button>
           {step === 1 && (<button type="button" className="secondary add-bundle-item" disabled={saving||labelLinkBusy||bundleItems.length>=19} onClick={()=>{setBundleItems(current=>[...current,{key:crypto.randomUUID(),vid:"",quantity:1,search:""}]);key.current=crypto.randomUUID();setStep(1);}}><Plus size={16}/> Add another item</button>)}
           {step > 1 && (
             <button

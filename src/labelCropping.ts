@@ -26,8 +26,29 @@ export function labelCropTools() {
       css.dataset.labelCrop = "true";
       document.head.append(css);
     }
-    const script = "/label-crop.js";
-    await import(/* @vite-ignore */ script);
+    if (!globalThis.GPOPLabelCrop) {
+      await new Promise<void>((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "/label-crop.js";
+        script.onload = () =>
+          globalThis.GPOPLabelCrop
+            ? resolve()
+            : reject(
+                new Error(
+                  "The crop editor did not initialize. Refresh and try again.",
+                ),
+              );
+        script.onerror = () => {
+          script.remove();
+          reject(
+            new Error(
+              "The crop editor could not load. Check your connection and try again.",
+            ),
+          );
+        };
+        document.head.append(script);
+      });
+    }
     const [pdfjs, PDFLib] = await Promise.all([
       import("pdfjs-dist"),
       import("pdf-lib"),

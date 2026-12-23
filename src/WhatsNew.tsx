@@ -39,7 +39,25 @@ export default function WhatsNew() {
             A partially exported GPOP label PDF does not complete the whole
             order.
           </li>
-          <li>Label links work without choosing another file.</li><li>Packing reports list Top sellers by sender address and total matched units.</li>
+          <li>Label links work without choosing another file.</li>
+          <li>
+            Packing reports list Top sellers by sender address and total matched
+            units.
+          </li>
+        </ul>
+      </details>
+      <details>
+        <summary>Shipping shortcuts and recovery</summary>
+        <ul>
+          <li>
+            Save favorite items and frequently used bundles, or browse recent
+            selections.
+          </li>
+          <li>
+            Recover shipping drafts with their label files and item quantities
+            on this device.
+          </li>
+          <li>Reorder bundle items and check each label upload's progress.</li>
         </ul>
       </details>
       <details>

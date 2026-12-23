@@ -2554,3 +2554,13 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .whats-new details {margin:12px 0;}
 .whats-new summary {cursor:pointer;font-weight:600;min-height:44px;align-content:center;}
 .whats-new li {margin:8px 0;line-height:1.6;}
+.shipping-shortcuts {border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:18px;}
+.shipping-shortcuts summary {cursor:pointer;min-height:34px;align-content:center;font-weight:600;}
+.shipping-shortcuts[open] summary {margin-bottom:12px;}
+.shipping-selected-item {display:flex;gap:12px;align-items:center;margin:12px 0;}
+.shipping-selected-item img,.shipping-item-thumb {width:72px;height:72px;object-fit:cover;border-radius:10px;}
+.shipping-review-checklist {list-style:none;display:grid;gap:9px;padding:14px;background:var(--surface-raised);border-radius:12px;margin:0 0 20px;}
+.shipping-review-checklist li {display:flex;gap:8px;align-items:flex-start;}
+.shipping-review-checklist svg {flex-shrink:0;margin-top:2px;color:var(--accent-text);}
+.shipping-upload-progress {padding:12px;background:var(--surface-raised);border-radius:10px;overflow-wrap:anywhere;}
+.bundle-item-heading {flex-wrap:wrap;}

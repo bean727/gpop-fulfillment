@@ -26,16 +26,16 @@ Workflow-sensitive features remain pending the user’s requested review; no def
 18. **Preview all affected items before merging** — Pending.
 19. **Offer a guarded undo period after merging** — Pending.
 20. **Keep product edit history with previous names and photos** — Implemented and live in edf4521 (19 catalog/accessibility improvements).
-21. **Favorites in the shipping product picker** — Pending.
-22. **Show recently selected shipping items per seller** — Pending.
-23. **Remember the seller's last-used shipping platform** — Pending.
-24. **Save frequently submitted bundles as presets** — Pending.
+21. **Favorites in the shipping product picker** — Implemented in shipping batch; tests passed, deployment pending.
+22. **Show recently selected shipping items per seller** — Implemented in shipping batch; tests passed, deployment pending.
+23. **Remember the seller's last-used shipping platform** — Implemented in shipping batch; tests passed, deployment pending.
+24. **Save frequently submitted bundles as presets** — Implemented in shipping batch; tests passed, deployment pending.
 25. **Duplicate a previous shipping submission** — Pending.
-26. **Save unfinished shipping submissions as drafts** — Pending.
-27. **Warn before leaving an unsaved shipping form** — Pending.
-28. **Reorder items within a bundle** — Pending.
-29. **Show thumbnails beside selected shipping items** — Pending.
-30. **Show a final shipping-submission checklist** — Pending.
+26. **Save unfinished shipping submissions as drafts** — Implemented in shipping batch; tests passed, deployment pending.
+27. **Warn before leaving an unsaved shipping form** — Implemented in shipping batch; tests passed, deployment pending.
+28. **Reorder items within a bundle** — Implemented in shipping batch; tests passed, deployment pending.
+29. **Show thumbnails beside selected shipping items** — Implemented in shipping batch; tests passed, deployment pending.
+30. **Show a final shipping-submission checklist** — Implemented in shipping batch; tests passed, deployment pending.
 31. **Detect previously submitted labels** — Pending.
 32. **Identify the previous order containing a duplicate label** — Pending.
 33. **Read tracking numbers from uploaded labels** — Pending.
@@ -43,9 +43,9 @@ Workflow-sensitive features remain pending the user’s requested review; no def
 35. **Warn when platform and uploaded label conflict** — Pending.
 36. **Let sellers replace labels before fulfillment begins** — Pending.
 37. **Let sellers request cancellation before packing** — Pending.
-38. **Optional seller instructions per order** — Pending.
-39. **Per-label upload progress** — Pending.
-40. **Retry only failed files during bulk upload** — Pending.
+38. **Optional seller instructions per order** — Existing: seller notes in shipping step 4 and order details.
+39. **Per-label upload progress** — Implemented in shipping batch; tests passed, deployment pending.
+40. **Retry only failed files during bulk upload** — Implemented in shipping batch; tests passed, deployment pending.
 41. **Clear fulfillment order timelines** — Existing: src/App.tsx viewOrder: order_status_history
 42. **Filter orders by carrier** — Pending.
 43. **Filter orders by platform** — Pending.
@@ -111,4 +111,4 @@ Additional request: keep all saved accounts signed in across browser restarts, r
 
 Additional request: exclude FedEx labels and log filename/page; implemented and live in 9b40cf5, including mixed-PDF completion safeguards.
 
-Additional request: ending packing report includes Top sellers by sender address, ordered by matched units (bundle quantities included); unknown addresses are not guessed. Implementation and tests complete; deployment pending.
+Additional request: ending packing report includes Top sellers by sender address, ordered by matched units (bundle quantities included); unknown addresses are not guessed. Implemented and published in 1737705.
