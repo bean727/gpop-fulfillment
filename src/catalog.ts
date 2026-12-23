@@ -81,5 +81,5 @@ export function catalogListings(products:Row[],codes:Row[]):Record<string,string
 }
 export function catalogEntries(products:Row[],codes:Row[]){
  const byId=new Map(products.map(product=>[product.id,product]));
- return codes.flatMap(entry=>{const product=byId.get(entry.product_id);return product?[{code:entry.code,name:product.name,category:product.category||'General',review:false}]:[];});
+ return codes.flatMap(entry=>{const product=byId.get(entry.product_id);return product?[{code:entry.code,name:product.name,category:product.category||'General',description:product.description||'',review:false}]:[];});
 }

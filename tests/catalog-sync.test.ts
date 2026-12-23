@@ -8,3 +8,9 @@ it('syncs products created after the original printer catalog and keeps names an
  const changed=root.GPOPCatalogSync.update(seed,{W41:'Updated watch'},state.entries,{},state.aliases);root.GPOPCatalogSync.updatePrinter(printer,changed.entries,changed.names);
  expect(printer.find(row=>row.code==='W41').name).toBe('Updated watch');expect(printer).toHaveLength(2);
 });
+
+it('adds product descriptions as matching aliases for new Depop CSV sales',()=>{
+ const seed:any={names:{},listings:{},aliases:[]};const entry={code:'W41',name:'Gold watch',category:'Watches',description:'Round gold analog bracelet watch'};
+ root.GPOPCatalogSync.update(seed,{W41:entry.name},[entry]);root.GPOPCatalogSync.update(seed,{W41:entry.name},[entry]);
+ expect(seed.aliases).toEqual([[entry.description,'','W41']]);
+});
