@@ -42,3 +42,12 @@ it('denies sellers and anonymous callers and validates fields on the server',asy
  await identity(seller);await expect(save({name:'Unauthorized'})).rejects.toThrow('Administrator');await identity('');await expect(save({name:'Anonymous'})).rejects.toThrow('Administrator');await identity(admin);
  for(const payload of [{name:''},{name:'A',code:'bad-code'},{name:'A',depop_listing_url:'https://evil.test/products/x'},{name:'A',suggested_resale_cents:-1}])await expect(save(payload)).rejects.toThrow();
 });
+
+it('imports the prepared Depop listing once with three photos and no invented wholesale price',async()=>{
+ await pg.query("update public.profiles set email='fakeacount77787@gmail.com' where id=$1",[admin]);
+ await pg.query("update public.product_catalog_codes set code='W50' where code='W40'");
+ const source=readFileSync(new URL('../deployment/imports/john-pork-gold-watch.sql',import.meta.url),'utf8');
+ await pg.exec(source);await pg.exec(source);
+ const row=(await pg.query<any>(`select p.*, (select count(*)::int from public.product_images i where i.product_id=p.id) photos,(select count(*)::int from public.product_variants v where v.product_id=p.id) variants from public.products p join public.product_catalog_codes c on c.product_id=p.id where c.code='W40'`)).rows[0];
+ expect(row.name).toBe("No Brand Women's Gold Watch");expect(row.photos).toBe(3);expect(row.variants).toBe(0);expect(row.suggested_resale_cents).toBe(1999);expect(row.weight).toBe('');
+});
