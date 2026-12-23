@@ -6,71 +6,98 @@ export type SavedAccount = {
   refresh_token?: string;
 };
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+const shortString = (value: unknown, max: number): value is string =>
+  typeof value === "string" && value.length > 0 && value.length <= max;
 export function createAccountStore(
   storage: StorageLike,
   key: string,
   changed = () => {},
 ) {
-  // Inactive credentials live only in this tab's memory, never in browser storage.
-  const sessions = new Map<string, SavedAccount>();
+  // Only Supabase session credentials are remembered, never passwords or user metadata.
+  // Version 1 contained names only; those accounts need one sign-in to gain a session.
+  let fallback: SavedAccount[] = [];
+  let storageFailed=false;
   const list = (): SavedAccount[] => {
-    let saved: SavedAccount[] = [];
     try {
-      const value: unknown = JSON.parse(storage.getItem(key) || "[]");
-      if (Array.isArray(value))
-        saved = value
-          .filter(
-            (a): a is SavedAccount =>
-              !!a && typeof a.id === "string" && typeof a.email === "string",
-          )
-          .map((a) => ({ id: a.id, email: a.email }));
+      const raw: unknown = JSON.parse(storage.getItem(key) || "null");
+      if (raw === null) return storageFailed ? fallback.map((account) => ({ ...account })) : [];
+      const versioned =
+        !!raw &&
+        typeof raw === "object" &&
+        !Array.isArray(raw) &&
+        "version" in raw &&
+        raw.version === 2 &&
+        "accounts" in raw;
+      const values = versioned ? (raw as { accounts: unknown }).accounts : raw;
+      if (!Array.isArray(values)) return [];
+      const accounts: SavedAccount[] = [];
+      for (const item of values) {
+        if (
+          !item ||
+          typeof item !== "object" ||
+          !shortString(item.id, 128) ||
+          !shortString(item.email, 320) ||
+          accounts.some((account) => account.id === item.id)
+        )
+          continue;
+        const account: SavedAccount = { id: item.id, email: item.email };
+        if (
+          versioned &&
+          shortString(item.access_token, 32768) &&
+          shortString(item.refresh_token, 8192)
+        ) {
+          account.access_token = item.access_token;
+          account.refresh_token = item.refresh_token;
+        }
+        accounts.push(account);
+        if (accounts.length === 10) break;
+      }
+      return accounts;
     } catch {
-      /* Account names are optional when browser storage is unavailable. */
+      return fallback.map((account) => ({ ...account }));
     }
-    const unique = new Map<string, SavedAccount>();
-    for (const account of [...sessions.values()].reverse().concat(saved)) {
-      if (!unique.has(account.id)) unique.set(account.id, account);
-    }
-    return [...unique.values()].slice(0, 10);
   };
   const write = (accounts: SavedAccount[]) => {
-    // Persist labels only. Access tokens, refresh tokens and passwords never enter this store.
+    fallback = accounts.map(({ id, email, access_token, refresh_token }) => ({
+      id,
+      email,
+      ...(access_token && refresh_token ? { access_token, refresh_token } : {}),
+    }));
     try {
-      storage.setItem(
-        key,
-        JSON.stringify(accounts.map(({ id, email }) => ({ id, email }))),
-      );
+      storage.setItem(key, JSON.stringify({ version: 2, accounts: fallback }));
+      storageFailed=false;
     } catch {
-      /* Switching still works in memory. */
+      storageFailed=true; /* Keep sessions for this visit if browser storage is unavailable. */
     }
     changed();
   };
   return {
     list,
     remember(session: Session) {
-      const account = {
+      const account: SavedAccount = {
         id: session.user.id,
         email: session.user.email || "Account",
         access_token: session.access_token,
         refresh_token: session.refresh_token,
       };
-      sessions.delete(account.id);
-      sessions.set(account.id, account);
-      const accounts = list();
-      for (const id of sessions.keys())
-        if (!accounts.some((a) => a.id === id)) sessions.delete(id);
-      write(accounts);
+      write(
+        [account, ...list().filter((saved) => saved.id !== account.id)].slice(
+          0,
+          10,
+        ),
+      );
     },
     forget(id: string) {
-      sessions.delete(id);
-      write(list().filter((a) => a.id !== id));
+      write(list().filter((account) => account.id !== id));
     },
     requireSignIn(id: string) {
-      const accounts = list().map((a) =>
-        a.id === id ? { id: a.id, email: a.email } : a,
+      write(
+        list().map((account) =>
+          account.id === id
+            ? { id: account.id, email: account.email }
+            : account,
+        ),
       );
-      sessions.delete(id);
-      write(accounts);
     },
   };
 }

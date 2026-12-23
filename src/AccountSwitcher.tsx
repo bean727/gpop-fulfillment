@@ -56,7 +56,7 @@ export default function AccountSwitcher({
   };
   return (
     <section className="account-switcher" aria-label="Saved accounts">
-      <p className="muted">Switch between accounts added in this tab.</p>
+      <p className="muted">Your saved accounts stay signed in on this device.</p>
       <div className="saved-accounts">
         {accounts.map((account) => (
           <div className="saved-account" key={account.id}>
@@ -163,9 +163,8 @@ export default function AccountSwitcher({
       )}
       {!signInPage && (
         <p className="muted">
-          Quick switching stays available while this tab is open. After
-          reloading, sign in again to inactive accounts. Passwords aren’t saved
-          by the switcher.
+          Saved sessions refresh automatically when you switch. Passwords are not saved.
+          Accounts previously saved by name only need one sign-in after this update.
         </p>
       )}
     </section>

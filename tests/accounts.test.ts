@@ -25,7 +25,7 @@ function fixture() {
     changed,
   };
 }
-it("remembers separate sessions, updates rotated tokens, and persists account labels without tokens, passwords or user metadata", () => {
+it("persists separate sessions and rotated tokens without passwords or user metadata", () => {
   const { store, data } = fixture();
   store.remember({
     ...session("admin"),
@@ -38,9 +38,9 @@ it("remembers separate sessions, updates rotated tokens, and persists account la
   store.remember(session("admin", "rotated"));
   expect(store.list()).toHaveLength(2);
   expect(store.list()[0].refresh_token).toBe("rotated");
-  expect(data.get("accounts")).not.toContain("access_token");
-  expect(data.get("accounts")).not.toContain("refresh_token");
-  expect(data.get("accounts")).not.toContain("rotated");
+  expect(data.get("accounts")).toContain("access_token");
+  expect(data.get("accounts")).toContain("refresh_token");
+  expect(data.get("accounts")).toContain("rotated");
   expect(data.get("accounts")).not.toContain("password");
   expect(data.get("accounts")).not.toContain("never-store");
 });
@@ -144,7 +144,7 @@ it("rejects missing or mismatched accounts before activation", async () => {
   expect(activate).not.toHaveBeenCalled();
 });
 
-it("page reloads retain only account names and require sign-in for inactive accounts", () => {
+it("page reloads retain every saved account session for automatic refresh on switching", () => {
   const data = new Map<string, string>();
   const storage = {
     getItem: (key: string) => data.get(key) || null,
@@ -160,8 +160,31 @@ it("page reloads retain only account names and require sign-in for inactive acco
   original.remember(session("seller"));
   const reloaded = createAccountStore(storage, "saved");
   expect(reloaded.list()).toEqual([
-    { id: "seller", email: "seller@example.test" },
-    { id: "admin", email: "admin@example.test" },
+    {
+      id: "seller",
+      email: "seller@example.test",
+      access_token: "access-seller",
+      refresh_token: "refresh-seller",
+    },
+    {
+      id: "admin",
+      email: "admin@example.test",
+      access_token: "access-admin",
+      refresh_token: "refresh-admin",
+    },
   ]);
   expect(original.list().every((a) => !!a.refresh_token)).toBe(true);
+});
+it("uses rotated credentials from another tab and respects removal or cleared browser storage",()=>{
+ const {store,data}=fixture();store.remember(session('seller'));
+ const another=createAccountStore({getItem:k=>data.get(k)||null,setItem:(k,v)=>{data.set(k,v);},removeItem:k=>{data.delete(k);}},'accounts');
+ another.remember(session('seller','rotated-by-other-tab'));
+ expect(store.list()[0].refresh_token).toBe('rotated-by-other-tab');
+ another.forget('seller');expect(store.list()).toEqual([]);
+ store.remember(session('admin'));data.clear();expect(store.list()).toEqual([]);
+});
+it("never retains a revoked session after recreating the store",()=>{
+ const {store,data}=fixture();store.remember(session('seller'));store.requireSignIn('seller');
+ const reloaded=createAccountStore({getItem:k=>data.get(k)||null,setItem:(k,v)=>{data.set(k,v);},removeItem:k=>{data.delete(k);}},'accounts');
+ expect(reloaded.list()).toEqual([{id:'seller',email:'seller@example.test'}]);
 });

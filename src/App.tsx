@@ -3416,7 +3416,6 @@ function Auth({
   error: string;
 }) {
   const [email, setEmail] = useState("");
-  const [remember,setRemember]=useState(()=>authPersistence.remembered());
   const [reset, setReset] = useState(false),
     [sent, setSent] = useState(false),
     [busy, setBusy] = useState(false);
@@ -3426,7 +3425,7 @@ function Auth({
     onError("");
     const f = new FormData(e.currentTarget);
     try {
-      if(!reset)authPersistence.choose(remember);
+      if(!reset)authPersistence.choose(true);
       const result = reset
         ? await db!.auth.resetPasswordForEmail(f.get("email") as string, {
             redirectTo: location.origin + location.pathname,
@@ -3487,7 +3486,7 @@ function Auth({
               />
             </Field>
           )}
-          {!reset && <label className="remember-signin"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)} /><span>Keep me signed in<small>Remember this account after you close the browser.</small></span></label>}
+          {!reset && <p className="muted">You stay signed in on this device until you sign out or remove the saved account.</p>}
           <button className="primary full" disabled={busy}>
             {busy ? "Please wait…" : reset ? "Send reset link" : "Sign in"}
             <ArrowRight size={16} />

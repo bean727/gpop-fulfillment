@@ -16,6 +16,8 @@ export const authPersistence = createAuthPersistence(
   browserStore("sessionStorage"),
   authKey,
 );
+// Saved-account switching is persistent by default, including an existing tab-only session.
+authPersistence.choose(true);
 export const db = configured
   ? createClient(url, key, {
       auth: {
