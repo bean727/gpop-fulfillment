@@ -148,7 +148,8 @@
    page=current;await text('REPORT ONLY - NOT A SHIPPING LABEL',16,20,6.5);
    const count=(index+1)+'/'+reportPages.length;await text(count,272-width(count,regular,7),20,7);
   }
-  return {...summary,senders};
+  root.GPOPPackingReport.lastReportPages=reportPages.length;
+  return {...summary,senders,reportPages:reportPages.length};
  }
  async function build(labels,lib,options){const doc=await lib.PDFDocument.create();doc.setTitle('GPOP packing report');doc.catalog.getOrCreateViewerPreferences().setPrintScaling(lib.PrintScaling.None);await append(doc,labels,lib,options);return doc.save();}
  root.GPOPPackingReport={summarize,summarizeSenders,resolveCodes,markers,compactText,compactLines,append,build};

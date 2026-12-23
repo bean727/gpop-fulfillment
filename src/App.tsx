@@ -46,6 +46,8 @@ import ProductEditor from "./ProductEditor";
 import {AccessibilitySettings,useAccessibility} from "./Accessibility";
 import WhatsNew from "./WhatsNew";
 import ProductHistory from "./ProductHistory";
+import OrderFilters from "./OrderFilterPanel";
+import {defaultOrderFilter,matchesOrderFilter,waitingDays,trackingCarrier,trackingURL} from "./orderFilters";
 import {readShippingPreferences,writeShippingPreferences,rememberShippingItem} from "./shippingPreferences";
 import {uploadShippingLabels} from "./shippingUploads";
 import type {UploadState,UploadedLabel} from "./shippingUploads";
@@ -256,6 +258,7 @@ const shippingMarketplaces=["Vinted","Depop","eBay","Etsy","Poshmark","Mercari",
 
 export default function App() {
   const {reducedMotion}=useAccessibility();
+  const [orderFilter,setOrderFilter]=useState({...defaultOrderFilter});
   const [session, setSession] = useState<any>(null),
     [loading, setLoading] = useState(configured),
     [data, setData] = useState<Record<string, Row[]>>({}),
@@ -467,6 +470,7 @@ export default function App() {
   useSidebarSwipe(mobile,setMobile);
   useEffect(()=>{const query=matchMedia('(max-width: 760px)');const resize=()=>{if(!query.matches)setMobile(false);};query.addEventListener('change',resize);return()=>query.removeEventListener('change',resize);},[]);
   useEffect(()=>{window.scrollTo({top:0,left:0,behavior:'instant'});},[page]);
+  useEffect(()=>setOrderFilter({...defaultOrderFilter}),[session?.user.id]);
   const [selectedProductIds,setSelectedProductIds]=useState<string[]>([]);
   useEffect(()=>setSelectedProductIds([]),[session?.user.id]);
   const closeNavigation = () => {
@@ -1073,7 +1077,7 @@ export default function App() {
           ))}
         {o.tracking && (
           <p>
-            Tracking: <strong>{o.tracking}</strong>
+            Tracking: <strong>{o.tracking}</strong>{trackingURL(o.tracking,o.carrier)&&<> · <a href={trackingURL(o.tracking,o.carrier)} target="_blank" rel="noopener noreferrer">Track with {o.carrier||trackingCarrier(o.tracking)} <ArrowUpRight size={13}/></a></>}
           </p>
         )}
         <h3>Order timeline</h3>
@@ -1751,6 +1755,10 @@ export default function App() {
       )}
     </div>
   );
+  const orderItemsById=new Map<string,Row[]>();
+  for(const item of rows('fulfillment_items'))orderItemsById.set(item.request_id,[...(orderItemsById.get(item.request_id)||[]),item]);
+  const orderScope=rows('fulfillment_requests').filter(order=>showDeleted?!!order.deleted_at:!order.deleted_at);
+  const filteredOrders=orderScope.filter(order=>matchesOrderFilter(order,orderItemsById.get(order.id)||[],orderFilter)).filter(order=>[order.reference,order.marketplace,order.status,order.tracking,order.marketplace_order_id,person(order.seller_id),...(orderItemsById.get(order.id)||[]).map(item=>productName(item.variant_id||item.product_id))].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a,b)=>orderFilter.sort==='oldest'?a.created_at.localeCompare(b.created_at):b.created_at.localeCompare(a.created_at));
   const orders = (
     <div className="panel">
       <div className="panel-heading">
@@ -1773,12 +1781,14 @@ export default function App() {
           <Search size={16} />
           <input
             aria-label="Search orders"
-            placeholder="Search reference, marketplace or status"
+            placeholder="Search reference, item, seller or tracking"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
       </div>
+      <OrderFilters account={session?.user.id||''} orders={orderScope} value={orderFilter} onChange={setOrderFilter}/>
+      <p className="order-filter-count" role="status">{filteredOrders.length} of {orderScope.length} orders shown</p>
       {admin && !orderManagement && (
         <p className="muted">
           Order deletion and Set stock need the order-management database
@@ -1814,15 +1824,7 @@ export default function App() {
               </tr>
             </thead>
             <tbody>
-              {rows("fulfillment_requests")
-                .filter((o) => (showDeleted ? !!o.deleted_at : !o.deleted_at))
-                .filter((o) =>
-                  `${o.reference} ${o.marketplace} ${o.status}`
-                    .toLowerCase()
-                    .includes(search.toLowerCase()),
-                )
-                .sort((a, b) => b.created_at.localeCompare(a.created_at))
-                .map((o) => (
+              {filteredOrders.map((o) => (
                   <tr key={o.id}>
                     <td>
                       <strong>{o.reference}</strong>
@@ -1831,7 +1833,7 @@ export default function App() {
                     </td>
                     {admin && <td>{person(o.seller_id)}</td>}
                     <td>{o.marketplace}</td>
-                    <td>{date(o.created_at)}</td>
+                    <td>{date(o.created_at)}{(waitingDays(o)||0)>=2&&<small className="order-waiting">Waiting {waitingDays(o)} days</small>}</td>
                     <td>
                       <Badge value={o.status} />
                     </td>
@@ -3590,3 +3592,4 @@ function Auth({
     </div>
   );
 }
+

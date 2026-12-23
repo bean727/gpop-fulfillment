@@ -293,7 +293,7 @@ dialog{color:#f0f4ff;background:var(--panel);border:1px solid var(--line);border
     }
   }
 }
-</style><link rel="stylesheet" href="/label-crop.css"><script src="/label-crop.js"></script><script src="/packing-report.js"></script><script src="/matched-pdf.js"></script><script src="/carrier-policy.js"></script><script src="/catalog-sync.js"></script>
+</style><link rel="stylesheet" href="/label-crop.css"><script src="/label-crop.js"></script><script src="/packing-report.js"></script><script src="/print-calibration.js"></script><script src="/matched-pdf.js"></script><script src="/carrier-policy.js"></script><script src="/catalog-sync.js"></script>
 <style>dialog{overscroll-behavior:contain}html{scrollbar-gutter:stable}</style></head>
 <body><main>
 
@@ -315,7 +315,7 @@ dialog{color:#f0f4ff;background:var(--panel);border:1px solid var(--line);border
 <form id="tracking-lookup" class="controls uploads"><label for="tracking-input">Depop tracking number</label><input id="tracking-input" type="search" placeholder="Paste the USPS tracking number" autocomplete="off" spellcheck="false"><button type="submit">Find label</button></form>
 <p id="tracking-result" class="notice" role="status"></p><div id="tracking-choices" class="controls" hidden></div>
 <div class="scroll"><table><thead><tr><th><input type="checkbox" id="select-all" aria-label="Select visible confirmed labels"></th><th><button data-sort="file">Label file</button></th><th><button data-sort="name">Recipient</button></th><th><button data-sort="item">Item</button></th><th><button data-sort="sku">SKU</button></th><th><button data-sort="score">Confidence</button></th><th><button data-sort="status">Status</button></th><th>Actions</th></tr></thead><tbody id="results"></tbody></table></div></section>
-<section class="export"><h2>Export</h2><div class="controls uploads"><button class="primary" id="send-fulfillment" data-export="fulfillment" hidden>Use confirmed labels in fulfillment</button><button data-export="combined">Download combined PDF</button><button data-export="zip">Download ZIP</button><button data-export="selected">Download selected PDF</button><button data-export="csv">Download CSV report</button><button data-export="packing-report">Download packing report PDF</button><button data-export="print">Print labels</button></div><div class="row uploads"><label><input id="sort-shipping-frequency" type="checkbox"> Print most common items first</label><label><input id="export-code-symbols" type="checkbox"> Use item codes + matching summary symbols instead of names</label></div><p class="muted">Each shipping label stays separate, with one line per item. A matching shape (star, circle, square, and more) identifies its set on the final summary. Every item needs a code.</p><div class="row"><p id="selection"></p><button id="review-unresolved" type="button" hidden>Review unresolved</button><button id="retry-weekly-report" type="button" hidden>Retry saving weekly totals</button><button id="retry-workspace-completion" type="button" hidden>Retry order completion</button></div><p>Use your original label paper size and print at Actual size or 100%. Combined PDFs and printouts keep every non-excluded shipping page and end with a packing report. Unmatched originals keep their original appearance and need item review; they are not counted in the summary or completed as GPOP orders. Duplicates stay excluded. The report-only download uses selected labels, or all ready labels if none are selected.</p></section>
+<section class="export"><h2>Export</h2><div class="controls uploads"><button class="primary" id="send-fulfillment" data-export="fulfillment" hidden>Use confirmed labels in fulfillment</button><button data-export="combined">Download combined PDF</button><button data-export="zip">Download ZIP</button><button data-export="selected">Download selected PDF</button><button data-export="csv">Download CSV report</button><button data-export="packing-report">Download packing report PDF</button><button data-export="print">Print labels</button><button data-export="calibration">Download printer check</button></div><div class="row uploads"><label><input id="sort-shipping-frequency" type="checkbox"> Print most common items first</label><label><input id="export-code-symbols" type="checkbox"> Use item codes + matching summary symbols instead of names</label></div><p class="muted">Each shipping label stays separate, with one line per item. A matching shape (star, circle, square, and more) identifies its set on the final summary. Every item needs a code.</p><p id="export-page-count" role="status" class="muted"></p><div class="row"><p id="selection"></p><button id="review-unresolved" type="button" hidden>Review unresolved</button><button id="retry-weekly-report" type="button" hidden>Retry saving weekly totals</button><button id="retry-workspace-completion" type="button" hidden>Retry order completion</button></div><p>Use your original label paper size and print at Actual size or 100%. Combined PDFs and printouts keep every non-excluded shipping page and end with a packing report. Unmatched originals keep their original appearance and need item review; they are not counted in the summary or completed as GPOP orders. Duplicates stay excluded. The report-only download uses selected labels, or all ready labels if none are selected.</p></section>
 </div>
 <section class="printer-panel" id="pdf-editor-tool" role="tabpanel" aria-labelledby="pdf-editor-tab" tabindex="0" hidden><label class="drop" id="editor-upload-drop"><strong>Open matched PDF</strong><small>Choose a PDF, or drop it here to edit the set.</small><input id="editor-upload-file" type="file" accept="application/pdf,.pdf" disabled></label><iframe id="pdf-editor-frame" title="Label Set Editor" style="width:100%;min-height:85vh;border:0" sandbox="allow-scripts allow-downloads allow-modals"></iframe></section>
 <section class="printer-panel" id="box-tool" role="tabpanel" aria-labelledby="box-tab" tabindex="0" hidden>
@@ -2812,6 +2812,7 @@ function sortLabelsByFrequency(labels) {
 }
 async function exportLabels(kind,single=null) {
   if (operation) return;
+  if(kind==='calibration'){await run(async op=>{if(!globalThis.GPOPPrintCalibration)throw Error('The printer check could not load. Refresh and try again.');const bytes=await GPOPPrintCalibration.build(ensure('PDFLib','pdf-lib'));cancelled(op);download(bytes,'gpop-printer-check.pdf','application/pdf');$('activity').textContent='Printer check downloaded. Print at Actual size / 100% and measure the one-inch square.';});return;}
   if (kind==='csv') {
     if (!data.sales.length && !data.labels.length) { $('activity').textContent='Import sales or labels to download a report.'; return; }
     try { download(reportCSV(),'depop-match-report.csv','text/csv;charset=utf-8'); $('activity').textContent='CSV report ready.'; }
@@ -2851,6 +2852,7 @@ async function exportLabels(kind,single=null) {
     try {
       if(kind==='packing-report'){
         const bytes=await GPOPPackingReport.build(labels,ensure('PDFLib','pdf-lib'),{canonical:canonicalCode,name:catalogName,markers:settings.packingMarkers,totalLabels:settings.reportTotal,check:()=>cancelled(op)});
+        $('export-page-count').textContent='0 shipping-label pages + '+GPOPPackingReport.lastReportPages+' report page(s).';
         cancelled(op);download(bytes,'gpop-packing-report.pdf','application/pdf');$('activity').textContent='Packing report downloaded. Fulfillment orders were left unchanged.';return;
       }
       if (kind==='fulfillment') {
@@ -2888,10 +2890,12 @@ async function exportLabels(kind,single=null) {
         cancelled(op);
         working('Assembling ZIP…');
         zip.file('gpop-packing-report.pdf',await GPOPPackingReport.build(labels,ensure('PDFLib','pdf-lib'),{canonical:canonicalCode,name:catalogName,markers:settings.packingMarkers,totalLabels:settings.reportTotal,check:()=>cancelled(op)}));
+        $('export-page-count').textContent=labels.length+' shipping-label PDF(s) + '+GPOPPackingReport.lastReportPages+' report page(s).';
         const blob=await zip.generateAsync({type:'blob'},()=>cancelled(op));
         cancelled(op); download(blob,'depop-shipping-labels.zip','application/zip');
       } else {
         const bytes=await buildPDF(labels,settings,op,!single);
+        $('export-page-count').textContent=labels.length+' shipping-label page(s) + '+(single?0:GPOPPackingReport.lastReportPages)+' report page(s).';
         if (viewer) {
           if (viewer.closed) throw Error('The print tab was closed before the PDF was ready.');
           openPrint(viewer,bytes);

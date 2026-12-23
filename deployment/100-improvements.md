@@ -26,16 +26,16 @@ Workflow-sensitive features remain pending the user’s requested review; no def
 18. **Preview all affected items before merging** — Pending.
 19. **Offer a guarded undo period after merging** — Pending.
 20. **Keep product edit history with previous names and photos** — Implemented and live in edf4521 (19 catalog/accessibility improvements).
-21. **Favorites in the shipping product picker** — Implemented in shipping batch; tests passed, deployment pending.
-22. **Show recently selected shipping items per seller** — Implemented in shipping batch; tests passed, deployment pending.
-23. **Remember the seller's last-used shipping platform** — Implemented in shipping batch; tests passed, deployment pending.
-24. **Save frequently submitted bundles as presets** — Implemented in shipping batch; tests passed, deployment pending.
+21. **Favorites in the shipping product picker** — Implemented and published in 2de5d08; mobile browser test covers recovered bundles and link-only submission.
+22. **Show recently selected shipping items per seller** — Implemented and published in 2de5d08; mobile browser test covers recovered bundles and link-only submission.
+23. **Remember the seller's last-used shipping platform** — Implemented and published in 2de5d08; mobile browser test covers recovered bundles and link-only submission.
+24. **Save frequently submitted bundles as presets** — Implemented and published in 2de5d08; mobile browser test covers recovered bundles and link-only submission.
 25. **Duplicate a previous shipping submission** — Pending.
-26. **Save unfinished shipping submissions as drafts** — Implemented in shipping batch; tests passed, deployment pending.
-27. **Warn before leaving an unsaved shipping form** — Implemented in shipping batch; tests passed, deployment pending.
-28. **Reorder items within a bundle** — Implemented in shipping batch; tests passed, deployment pending.
-29. **Show thumbnails beside selected shipping items** — Implemented in shipping batch; tests passed, deployment pending.
-30. **Show a final shipping-submission checklist** — Implemented in shipping batch; tests passed, deployment pending.
+26. **Save unfinished shipping submissions as drafts** — Implemented and published in 2de5d08; mobile browser test covers recovered bundles and link-only submission.
+27. **Warn before leaving an unsaved shipping form** — Implemented and published in 2de5d08; mobile browser test covers recovered bundles and link-only submission.
+28. **Reorder items within a bundle** — Implemented and published in 2de5d08; mobile browser test covers recovered bundles and link-only submission.
+29. **Show thumbnails beside selected shipping items** — Implemented and published in 2de5d08; mobile browser test covers recovered bundles and link-only submission.
+30. **Show a final shipping-submission checklist** — Implemented and published in 2de5d08; mobile browser test covers recovered bundles and link-only submission.
 31. **Detect previously submitted labels** — Pending.
 32. **Identify the previous order containing a duplicate label** — Pending.
 33. **Read tracking numbers from uploaded labels** — Pending.
@@ -44,43 +44,43 @@ Workflow-sensitive features remain pending the user’s requested review; no def
 36. **Let sellers replace labels before fulfillment begins** — Pending.
 37. **Let sellers request cancellation before packing** — Pending.
 38. **Optional seller instructions per order** — Existing: seller notes in shipping step 4 and order details.
-39. **Per-label upload progress** — Implemented in shipping batch; tests passed, deployment pending.
-40. **Retry only failed files during bulk upload** — Implemented in shipping batch; tests passed, deployment pending.
+39. **Per-label upload progress** — Implemented and published in 2de5d08; mobile browser test covers recovered bundles and link-only submission.
+40. **Retry only failed files during bulk upload** — Implemented and published in 2de5d08; mobile browser test covers recovered bundles and link-only submission.
 41. **Clear fulfillment order timelines** — Existing: src/App.tsx viewOrder: order_status_history
-42. **Filter orders by carrier** — Pending.
-43. **Filter orders by platform** — Pending.
-44. **Filter orders by credited or uncredited submission** — Pending.
-45. **Save frequently used order filters** — Pending.
+42. **Filter orders by carrier** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
+43. **Filter orders by platform** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
+44. **Filter orders by credited or uncredited submission** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
+45. **Save frequently used order filters** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
 46. **Admin-only internal order notes** — Existing: src/App.tsx viewOrder: fulfillment_internal_notes internal notes
 47. **Assign fulfillment orders to admins** — Pending.
 48. **Optional urgent-order priority badges** — Pending.
-49. **Highlight longest-waiting orders** — Pending.
+49. **Highlight longest-waiting orders** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
 50. **Packing checklists for bundles** — Pending.
 51. **Scan an item code to confirm packing** — Deferred: user excluded required packing scans; no required scan step will be added.
 52. **Warn when a scanned item does not match** — Pending.
 53. **Optional partial fulfillment** — Pending.
-54. **Tracking links in order details** — Pending.
+54. **Tracking links in order details** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
 55. **Seller order-problem reports** — Pending.
 56. **Named Depop Tools work sessions** — Pending.
 57. **Recover label sessions after a crash** — Pending.
 58. **Imported-label thumbnail grid** — Pending.
 59. **Drag labels into print order** — Pending.
 60. **Optional complete PDF preview** — Deferred: user excluded required PDF preview; no forced preview step will be added.
-61. **Separate shipping-label and report-page counts** — Pending.
+61. **Separate shipping-label and report-page counts** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
 62. **Low-resolution label warnings** — Pending.
-63. **Duplicate tracking-number detection within a batch** — Pending.
-64. **Source order beside each imported GPOP label** — Pending.
-65. **Explain automatic item matches** — Pending.
-66. **Highlight uncertain item matches** — Pending.
+63. **Duplicate tracking-number detection within a batch** — Existing: trackDuplicates checks both source page identity and tracking number.
+64. **Source order beside each imported GPOP label** — Existing: submitted labels carry the source order reference in the displayed filename.
+65. **Explain automatic item matches** — Existing: matched rows explain whether tracking, address or date produced the match.
+66. **Highlight uncertain item matches** — Existing: uncertain matches are marked Needs review with specific blockers.
 67. **Remember confirmed matches** — Pending.
 68. **Original and cropped label comparison** — Pending.
 69. **Apply crop settings to similar pages** — Pending.
-70. **Printer scale and alignment calibration page** — Pending.
+70. **Printer scale and alignment calibration page** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
 71. **Searchable print-batch numbers** — Pending.
 72. **Show orders completed by a print batch** — Pending.
 73. **Record reprints separately** — Pending.
 74. **Reprint selected orders without changing completion** — Pending.
-75. **Unresolved-issues checklist before export** — Pending.
+75. **Unresolved-issues checklist before export** — Existing: Review unresolved and export warnings identify unmatched/review-needed labels.
 76. **Seller account statements** — Pending.
 77. **Credit and balance statement CSV exports** — Pending.
 78. **Show orders using each credit purchase** — Pending.
