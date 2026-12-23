@@ -30,14 +30,14 @@ export default function LabelLinkImport({ disabled, onFile, onBusyChange }: {
       if (bytes.byteLength > MAX_LABEL_BYTES || !isPDF(bytes)) throw new Error("Choose a PDF label up to 10 MB.");
       if (abort.signal.aborted) return;
       onFile(new File([bytes], labelFilename(response.headers.get("Content-Disposition")), { type: "application/pdf" }));
-      setLink(""); setMessage("Label added. Preview and crop it below before continuing.");
+      setLink(""); setMessage("Label imported and ready. No separate file upload is needed. Preview and crop it below, then continue.");
     } catch (failure) { if (!abort.signal.aborted) setError((failure as Error).message); }
     finally { if (controller.current === abort) { controller.current = null; setBusy(false); onBusyChange(false); } }
   }
   return <div className="label-link-import">
     <label className="field"><span>Or paste a Vinted label link</span><input type="url" value={link} onChange={event => { setLink(event.target.value); setError(""); setMessage(""); }} placeholder="https://svc-shipping-labels…" autoCapitalize="off" autoComplete="off" spellCheck={false} disabled={disabled || busy} /></label>
     <div className="controls"><button type="button" onClick={() => void load()} disabled={disabled || busy || !link.trim()}>{busy ? "Importing PDF…" : "Import PDF from link"}</button>{busy && <button type="button" className="secondary" onClick={() => { controller.current?.abort(); setMessage("Import canceled."); }}>Cancel</button>}</div>
-    <p className="muted">Paste the full direct PDF link copied from Vinted. The PDF is added to your selected files; links can expire.</p>
+    <p className="muted">Paste the full direct PDF link copied from Vinted. Importing adds the PDF directly to this submission; you do not need to choose a file too. Links can expire.</p>
     {message && <p role="status">{message}</p>}{error && <p className="error" role="alert">{error}</p>}
   </div>;
 }

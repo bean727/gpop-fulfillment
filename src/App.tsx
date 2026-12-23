@@ -3131,7 +3131,7 @@ function FulfillmentForm({
       return;
     }
     if (step === 3 && !files.length) {
-      setError("Upload at least one prepaid shipping label.");
+      setError("Choose a label file or import a PDF from a link before continuing.");
       return;
     }
     if (step === 4 && !marketplace.trim()) {
@@ -3270,6 +3270,7 @@ function FulfillmentForm({
         )}
         {step === 3 && (
           <>
+            <p className="muted">Choose files or import a Vinted PDF link below. Either option works on its own.</p>
             <label
               className="dropzone"
               onDragOver={(e) => e.preventDefault()}
