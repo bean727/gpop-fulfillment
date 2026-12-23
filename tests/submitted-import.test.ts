@@ -23,7 +23,7 @@ const orderItems = [
     uncredited: true,
   },
 ];
-function importer(pdfPages = 1) {
+function importer(pdfPages = 1, totalPDFPages = pdfPages) {
   const replies: any[] = [],
     importedFiles: File[] = [],
     pages: number[][] = [],
@@ -66,6 +66,7 @@ function importer(pdfPages = 1) {
       for (let n = 1; n <= pdfPages; n++)
         data.labels.push({
           id: n,
+          source:{doc:{numPages:totalPDFPages}},
           info: { name: "Recipient", geo: {} },
           items: [],
           candidates: [],
@@ -309,4 +310,12 @@ it("retains status for successful files when a later file fails", async () => {
     })),
   });
   expect(states.at(-1)).toEqual(["one"]);
+});
+
+it("retains the original PDF page count when a FedEx page was excluded so the order cannot be auto-completed",async()=>{
+ const {context,replies}=importer(1,2);
+ await context.importSubmittedLabels({id:'mixed',files:[{id:'order-label',name:'mixed.pdf',type:'application/pdf',buffer:buffer(),items:orderItems}]});
+ expect(replies[0].added).toBe(1);
+ expect(context.data.labels[0].workspacePageCount).toBe(2);
+ expect(context.data.labels[0].workspaceLabelId).toBe('order-label');
 });

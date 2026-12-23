@@ -293,7 +293,7 @@ dialog{color:#f0f4ff;background:var(--panel);border:1px solid var(--line);border
     }
   }
 }
-</style><link rel="stylesheet" href="/label-crop.css"><script src="/label-crop.js"></script><script src="/packing-report.js"></script><script src="/matched-pdf.js"></script><script src="/catalog-sync.js"></script>
+</style><link rel="stylesheet" href="/label-crop.css"><script src="/label-crop.js"></script><script src="/packing-report.js"></script><script src="/matched-pdf.js"></script><script src="/carrier-policy.js"></script><script src="/catalog-sync.js"></script>
 <style>dialog{overscroll-behavior:contain}html{scrollbar-gutter:stable}</style></head>
 <body><main>
 
@@ -1806,6 +1806,7 @@ async function scan(page,op,autoOrient=true) {
 }
 async function importPDF(files,op) {
   pdfEngine();
+  if(!globalThis.GPOPCarrierPolicy)throw Error("Carrier checks did not load. Refresh before importing labels.");
   for (let i=0;i<files.length;i++) {
     cancelled(op);
     const file=files[i];
@@ -1825,6 +1826,12 @@ async function importPDF(files,op) {
       op.abort=()=>task.destroy().catch(()=>{});
       try { doc=await task.promise; } finally { op.abort=null; }
       cancelled(op);
+      const carrierExclusions=new Map();
+      // Read original PDF text before margin cropping can remove carrier instructions.
+      for(let pageNumber=1;pageNumber<=doc.numPages;pageNumber++){
+        cancelled(op);const originalPage=await doc.getPage(pageNumber);
+        try{const content=await originalPage.getTextContent(),reason=GPOPCarrierPolicy.exclusion(content.items.map(item=>item.str||'').join(' '));if(reason)carrierExclusions.set(pageNumber,reason);}finally{originalPage.cleanup();}
+      }
       let autoCroppedPages=[];
       if(!file.reopenMatched && globalThis.GPOPLabelCrop?.autoCropDocument){
         try{
@@ -1848,6 +1855,7 @@ async function importPDF(files,op) {
         working('Reading page '+n+' of '+doc.numPages+' · PDF '+(i+1)+' of '+files.length,(i+(n-1)/doc.numPages),files.length);
         await tick();
         let info=parseLabel([]), problem='', cropWarning='';
+        if(carrierExclusions.has(n)){issue(file.name+' · p. '+n,carrierExclusions.get(n));continue;}
         try {
           const page=await doc.getPage(n), content=await page.getTextContent();
           if(file.reopenMatched && GPOPMatchedPDF.isReport(content.items.map(item=>item.str||'').join(' '))) {page.cleanup();continue;}
@@ -1862,6 +1870,8 @@ async function importPDF(files,op) {
           }
           page.cleanup();
         } catch (error) { cancelled(op); problem='Page could not be read. '+error.message; }
+        const carrierReason=GPOPCarrierPolicy.exclusion(info.text);
+        if(carrierReason){issue(file.name+' · p. '+n,carrierReason);continue;}
         if (info.multiple) problem='Multiple labels on one PDF page. Split them into individual pages before importing.';
         else if (!problem && (!info.name || !info.lines.length)) problem='Recipient information is incomplete. Review the original page.';
         if (problem) issue(file.name+' · p. '+n,problem);
@@ -1871,6 +1881,7 @@ async function importPDF(files,op) {
         data.labels.push({id:++serial,source,n,info,error:problem,cropWarning:autoCroppedPages.includes(n)?'':cropWarning || ((!info.name || !info.lines.length)?'The recipient could not be read. Review the label crop and original image.':''),reopenedMatched:file.reopenMatched===true,items:[],candidates:[],score:0,status:'Unmatched',reason:'Run Match labels to find sales.',edits:new Map(),custom:'',mode:prefs.mode,manual:false,excluded:false,duplicate:false});
         source.count++;
       }
+      if(!source.count){data.pdf=data.pdf.filter(item=>item!==source);data.pdfSeen.delete(source.key);await source.doc.destroy().catch(()=>{});}
     } catch (error) {
       if (source && !source.count) { data.pdf=data.pdf.filter(s=>s!==source); data.pdfSeen.delete(source.key); await source.doc.destroy().catch(()=>{}); }
       if(!source && doc)await doc.destroy().catch(()=>{});
@@ -2023,11 +2034,11 @@ function action(text,fn,className='') {
 }
 function render() {
   updateBusy();
-  if(pdfEditorMode && typeof renderPDFEditor==='function' && $('pdf-editor-list')) {renderPDFEditor();return;}
-  for (const kind of ['csv','pdf']) fileList(kind);
   $('issues').hidden=!data.issues.length;
   $('issue-count').textContent=data.issues.length+' import message(s)';
   $('issue-list').replaceChildren(...data.issues.map(message=>create('li',message)));
+  if(pdfEditorMode && typeof renderPDFEditor==='function' && $('pdf-editor-list')) {renderPDFEditor();return;}
+  for (const kind of ['csv','pdf']) fileList(kind);
   const labels=data.labels, assigned=assignedIDs(), totals={
     'Sales imported':data.sales.length,'Labels imported':labels.length,'Confirmed':labels.filter(l=>status(l)==='Confirmed').length,
     'Needs review':labels.filter(l=>status(l)==='Needs review').length,'Unmatched':labels.filter(l=>status(l)==='Unmatched').length,
@@ -3160,7 +3171,7 @@ async function importSubmittedLabels(message) {
           const items=entry.items.map(item=>({...fields,id:++serial,workspaceItem:true,workspaceName:item.name,workspaceVariant:item.variant,
             catalogCode:item.code,sku:item.sku,quantity:item.quantity,count:String(item.quantity),desc:[item.name,item.variant].filter(Boolean).join(' · '),
             name:label.info.name || '',geo:label.info.geo,tracking:'',refunded:false,bundleItem:false}));
-          label.workspaceLabelId=entry.id;label.workspacePageCount=data.labels.length-previous;label.workspaceItems=items;
+          label.workspaceLabelId=entry.id;label.workspacePageCount=label.source?.doc?.numPages || data.labels.length-previous;label.workspaceItems=items;
           label.items=items;label.manual=true;label.status='Confirmed';label.score=100;label.candidates=[];
           label.mode='short';label.reason='Items assigned from the original GPOP fulfillment order. No sales CSV match needed.';
         }

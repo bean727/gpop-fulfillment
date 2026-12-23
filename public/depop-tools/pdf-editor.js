@@ -13,7 +13,7 @@ if(pdfEditorMode){
  <div class="controls uploads"><button class="primary" id="editor-download">Download remaining PDF</button><button id="editor-download-selected">Download selected PDF</button></div><label><input id="editor-report" type="checkbox"> Add a refreshed packing report</label><p class="muted">Old packing-report pages are skipped. A refreshed report requires readable item matches for every included label. Downloads here don’t change fulfillment orders or weekly sales.</p>`;
  $('shipping-tool').append(editor);
  $('clear').textContent='Clear editor session';editor.querySelector('h2').after($('clear'));
- $('editor-progress').append($('dependencies'),$('activity'),$('progress-row'));
+ $('editor-progress').append($('dependencies'),$('activity'),$('progress-row'),$('issues'));
  for(const id of ['dependencies','activity'])$(id).hidden=false;
  const preview=create('dialog');preview.id='editor-preview';preview.innerHTML='<div class="row spread"><h2 id="editor-preview-title">Label preview</h2><button id="editor-preview-close">Close</button></div><p id="editor-preview-status" role="status"></p><canvas id="editor-preview-canvas" style="display:block;max-width:100%;height:auto;margin:auto;background:white"></canvas>';
  document.body.append(preview);
@@ -107,14 +107,17 @@ async function importEditorPDF(file){
   if(data.pdfSeen.has(key)){$('activity').textContent='This PDF is already in the editor.';return;}
   const loading=loadPDF(bytes);op.abort=()=>loading.destroy();let doc;
   try{doc=await loading.promise;}finally{op.abort=null;}
-  const source={name:file.name,doc,bytes,count:0,key,pdfLib:null},before=data.labels.length;let reports=0,unreadable=0;
+  const source={name:file.name,doc,bytes,count:0,key,pdfLib:null},before=data.labels.length;let reports=0,unreadable=0,carrierSkipped=0;
   data.pdf.push(source);data.pdfSeen.add(key);
   try{
    for(let n=1;n<=doc.numPages;n++){
     cancelled(op);working('Reading page '+n+' of '+doc.numPages+'…',n-1,doc.numPages);if(n%4===1)await tick();
     const page=await doc.getPage(n);
     try{
-     const content=await page.getTextContent();cancelled(op);
+     const content=await page.getTextContent();
+      if(!globalThis.GPOPCarrierPolicy)throw Error('Carrier checks did not load. Refresh before opening labels.');
+      const carrierReason=GPOPCarrierPolicy.exclusion(content.items.map(item=>item.str||'').join(' '));
+      if(carrierReason){carrierSkipped++;issue(file.name+' · p. '+n,carrierReason);continue;}cancelled(op);
      if(GPOPMatchedPDF.isReport(content.items.map(item=>item.str||'').join(' '))){reports++;continue;}
      const result=GPOPMatchedPDF.footer(content.items,page.getViewport({scale:1}).height,defaultCatalog.names,canonicalCode);
      const fields=Object.fromEntries(Object.keys(F).map(key=>[key,'']));
@@ -125,7 +128,7 @@ async function importEditorPDF(file){
      data.labels.push({id:++serial,source,n,info,items,candidates:[],edits:new Map(),custom:'',mode:'short',manual:true,excluded:false,status:matched?'Confirmed':'Needs review',editorItemReview:!matched,reason:matched?'Printed items recovered.':'Item text could not be fully verified. The original page is preserved.'});source.count++;
     }finally{page.cleanup();}
    }
-   $('activity').textContent=(data.labels.length-before)+' shipping labels opened; '+reports+' old report pages skipped.'+(unreadable?' '+unreadable+' label(s) have unverified item text; use Preview to check them.':' All printed item counts verified.');
+   $('activity').textContent=(data.labels.length-before)+' shipping labels opened; '+reports+' old report pages skipped.'+(carrierSkipped?' '+carrierSkipped+' FedEx label(s) excluded; see Import messages.':'')+(unreadable?' '+unreadable+' label(s) have unverified item text; use Preview to check them.':' All printed item counts verified.');
   }finally{
    if(!source.count){data.pdf=data.pdf.filter(item=>item!==source);data.pdfSeen.delete(key);await doc.destroy().catch(()=>{});}
   }
