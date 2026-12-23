@@ -39,7 +39,7 @@ export default function WhatsNew() {
             A partially exported GPOP label PDF does not complete the whole
             order.
           </li>
-          <li>Label links work without choosing another file.</li>
+          <li>Label links work without choosing another file.</li><li>Packing reports list Top sellers by sender address and total matched units.</li>
         </ul>
       </details>
       <details>

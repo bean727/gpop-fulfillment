@@ -1480,7 +1480,7 @@ function parseLabel(rows,ocr=false) {
     const matches=txt.match(/\b(?:[A-Z]{2}\d{9}US|(?:\d[ -]?){19,25}\d)\b/gi) || [];
     return matches.map(n=>n.replace(/[ -]/g,'').toUpperCase());
   }))];
-  const candidates=[];
+  const candidates=[], senders=[];
   for (const [index,row] of rows.entries()) {
     const local=row.str.match(locality);
     const international=!local && foreignLocality.test(row.str);
@@ -1500,7 +1500,7 @@ function parseLabel(rows,ocr=false) {
         if (line) block.unshift(line);
         break;
       }
-      if (/^(?:FROM|RETURN\s+(?:TO|ADDRESS)|SENDER)\b/i.test(line)) { sender=true; break; }
+      if (/^(?:FROM|RETURN\s+(?:TO|ADDRESS)|SENDER)\b/i.test(line)) { sender=true;const inline=line.replace(/^(?:FROM|RETURN\s+(?:TO|ADDRESS)|SENDER)\s*[:#-]?\s*/i,'').trim();if(inline)block.unshift(inline);break; }
       if (locality.test(line) || textMarker.test(line) || /^(?:CREATED|MAILED FROM|RDC\s|USPS SHIP)\b/i.test(line)) break;
       if (streetIndex(block)>=0 && !continuation(line) && /\p{L}/u.test(line) && !streetStart.test(line)) {
         block.unshift(line);
@@ -1516,19 +1516,22 @@ function parseLabel(rows,ocr=false) {
       block.unshift(line);
     }
     const indexOfStreet=streetIndex(block);
-    if (indexOfStreet<0 || sender) continue;
+    if (indexOfStreet<0) continue;
     const name=block.slice(0,indexOfStreet).find(str=>!continuation(str)) || '';
     const lines=block.filter(str=>str!==name);
     const city=local?.[1]?.trim().replace(/,$/,'') || row.str;
     const state=local?.[2]?.toUpperCase() || '', zip=local?.[3] || row.str.match(foreignLocality)?.[0] || '';
-    candidates.push({name,lines,city,state,zip,international,marker,row,geo:identity(name,lines,city,state,zip)});
+    const candidate={name,lines,city,state,zip,international,marker,row,geo:identity(name,lines,city,state,zip)};
+    (sender?senders:candidates).push(candidate);
   }
   const marked=candidates.filter(c=>c.marker);
   const preTrack=candidates.filter(c=>!trackingRows.length || c.row.y<trackingRows[0].y);
   const recipient=(marked.length?marked:preTrack.length?preTrack:candidates).at(-1);
+  const inferredSenders=candidates.filter(candidate=>candidate!==recipient&&!candidate.marker&&candidate.row.y<(recipient?.row.y??-1));
+  const sender=senders.length===1?senders[0]:!senders.length&&candidates.length===2&&inferredSenders.length===1?inferredSenders[0]:null;
   const apiTemplate=/USPS\s+API[S]?|USPS\s+SHIP|MAILED\s+FROM/i.test(text) && trackingRows.length;
   const trusted=Boolean(!ocr && recipient?.name && !recipient.international && tracks.length<=1 && trackingRows.length<=1 && (marked.length===1 || (apiTemplate && preTrack.length===2 && recipient===preTrack[1])));
-  return {text,name:recipient?.name || '',lines:recipient?.lines || [],city:recipient?.city || '',state:recipient?.state || '',zip:recipient?.zip || '',geo:recipient?.geo || identity('',[],'','',''),tracking:tracks.length===1?tracks[0]:'',date,ocr,trusted,multiple:tracks.length>1 || trackingRows.length>1 || marked.length>1,international:!!recipient?.international};
+  return {text,sender:sender?{name:sender.name,lines:sender.lines,city:sender.city,state:sender.state,zip:sender.zip}:null,name:recipient?.name || '',lines:recipient?.lines || [],city:recipient?.city || '',state:recipient?.state || '',zip:recipient?.zip || '',geo:recipient?.geo || identity('',[],'','',''),tracking:tracks.length===1?tracks[0]:'',date,ocr,trusted,multiple:tracks.length>1 || trackingRows.length>1 || marked.length>1,international:!!recipient?.international};
 }
 function scoreMatch(label,group) {
   const a=label.info.geo, b=group.items[0].geo;
