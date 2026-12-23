@@ -32,7 +32,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import WeeklyReports from "./WeeklyReports";
+import ReportsPage from "./ReportsPage";
 import NavigationSettings,{useNavBookmarks} from "./NavigationSettings";
 import {shortNavLabel} from "./navBookmarks";
 import {createRefreshQueue} from "./refreshQueue";
@@ -47,6 +47,10 @@ import {AccessibilitySettings,useAccessibility} from "./Accessibility";
 import WhatsNew from "./WhatsNew";
 import ProductHistory from "./ProductHistory";
 import OrderFilters from "./OrderFilterPanel";
+import OverviewSettings,{useOverviewPreferences} from "./OverviewSettings";
+import BalanceAdjustment from "./BalanceAdjustment";
+import AuditHistory from "./AuditHistory";
+import AccountStatement from "./AccountStatement";
 import {defaultOrderFilter,matchesOrderFilter,waitingDays,trackingCarrier,trackingURL} from "./orderFilters";
 import {readShippingPreferences,writeShippingPreferences,rememberShippingItem} from "./shippingPreferences";
 import {uploadShippingLabels} from "./shippingUploads";
@@ -295,12 +299,13 @@ export default function App() {
   dataRef.current = data;
   const profile = data.profiles?.find((p) => p.id === session?.user.id),
     admin = profile?.role === "admin";
+  const overviewLayout=useOverviewPreferences(session?.user.id||"signed-out",admin);
   const nav=admin?adminNav:sellerNav;
   const [sellerRemovalReady,setSellerRemovalReady]=useState(false);
   useEffect(()=>{let active=true;setSellerRemovalReady(false);if(admin&&db)void db.rpc('account_access_capabilities').then(({data})=>{if(active)setSellerRemovalReady(data?.remove_sellers===true);});return()=>{active=false;};},[admin,session?.user.id]);
   const defaultBookmarks=admin?["Overview","Inventory","Sellers","Fulfillment"]:["Dashboard","Browse Products","My Credits","My Orders"];
   const {bookmarks,setBookmarks}=useNavBookmarks(session?.user.id||"signed-out",admin?"admin":"seller",nav.map(([route])=>route),defaultBookmarks);
-  const rows = (t: string) => {const found=(data[t] || []).filter((row) => t !== "products" || !row.merged_into);return t==="product_images"?found.sort((a,b)=>a.position-b.position||a.id.localeCompare(b.id)):found;};
+  const rows = (t: string) => {const found=(data[t] || []).filter((row) => t !== "products" || !row.merged_into);return t==="product_images"?found.sort((a,b)=>a.position-b.position):found;};
   const refreshQueue=useRef<{account:string|null;run:(fresh?:boolean)=>Promise<void>}|null>(null);
   const reloadNow = async () => {
     if (!db || accountId.current !== (session?.user.id || null)) return;
@@ -924,48 +929,8 @@ export default function App() {
     (rows("seller_billing").find((b) => b.seller_id === seller)?.manual_cents ||
       0);
   const changeOutstanding = (seller: Row) => {
-    const current = sellerOutstanding(seller.id);
-    setModal(
-      <Modal title="Change outstanding balance" close={() => setModal(null)}>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            void act("set_seller_outstanding", {
-              seller_id: seller.id,
-              amount_cents: Math.round(Number(f.get("amount")) * 100),
-              expected_cents: current,
-              reason: f.get("reason"),
-            });
-          }}
-        >
-          <p>{seller.email}</p>
-          <p>
-            Current outstanding: <strong>{money(current)}</strong>
-          </p>
-          <p>
-            Enter the total this seller should owe. This records a balance
-            adjustment; it does not record a payment or change product credits
-            or stock.
-          </p>
-          <Field label="New outstanding balance ($)">
-            <input
-              type="number"
-              name="amount"
-              min="0"
-              max="10000000"
-              step="0.01"
-              defaultValue={(current / 100).toFixed(2)}
-              required
-            />
-          </Field>
-          <Field label="Reason (optional)">
-            <textarea name="reason" maxLength={2000} />
-          </Field>
-          <button className="primary full">Save outstanding balance</button>
-        </form>
-      </Modal>,
-    );
+    const current=sellerOutstanding(seller.id);
+    setModal(<Modal title="Change outstanding balance" close={()=>setModal(null)}><BalanceAdjustment name={seller.name||seller.email} current={current} onSave={(amount,reason)=>act('set_seller_outstanding',{seller_id:seller.id,amount_cents:amount,expected_cents:current,reason})}/></Modal>);
   };
   const setStock = (v: Row) =>
     setModal(
@@ -1859,6 +1824,8 @@ export default function App() {
   else if (["Dashboard", "Overview"].includes(page))
     content = (
       <>
+        {admin&&<div className="button-row overview-focus-toggle"><button type="button" className="secondary" onClick={()=>overviewLayout.update({...overviewLayout.value,attentionOnly:!overviewLayout.value.attentionOnly})}>{overviewLayout.value.attentionOnly?'Show full overview':'Show only items needing attention'}</button></div>}
+        {admin&&overviewLayout.value.attentionOnly&&<section className="panel padded"><h3>Needs attention</h3><div className="attention-actions">{[[overview.paymentsToVerify,'Payments to verify','Payment Verification'],[overview.pendingRequests,'Pending credit requests','Credit Requests'],[outstanding.length,'Open fulfillments','Fulfillment'],[rows('product_variants').filter(variant=>variant.track_stock!==false&&variant.stock-variant.committed<=variant.low_stock).length,'Low stock variants','Inventory']].filter(([count])=>Number(count)>0).map(([count,label,route])=><button type="button" className="secondary" key={String(route)} onClick={()=>navigate(String(route))}>{String(label)} <strong>{Number(count)}</strong></button>)}</div>{overview.paymentsToVerify+overview.pendingRequests+outstanding.length===0&&<p>Payments, credit requests and fulfillment are caught up.</p>}</section>}
         <div className="welcome">
           <div className="welcome-copy">
             <span className="eyebrow">YOUR BUSINESS. OUR BACKING.</span>
@@ -1956,7 +1923,7 @@ export default function App() {
                   Check,
                 ],
               ]
-          ).map(([n, label, Icon]) => {
+          ).filter(([n,label])=>overviewLayout.value.cards.includes(String(label))&&(!overviewLayout.value.attentionOnly||['Payments to verify','Open fulfillments','Low stock variants','Pending invitations','Pending credit requests'].includes(String(label))&&Number(n)>0)).sort((a,b)=>overviewLayout.value.cards.indexOf(String(a[1]))-overviewLayout.value.cards.indexOf(String(b[1]))).map(([n, label, Icon]) => {
             const I = Icon as typeof Package;
             return (
               <div className="stat" key={label as string}>
@@ -2065,6 +2032,7 @@ export default function App() {
   else if (page === "My Credits")
     content = (
       <>
+        {profile&&accountControls&&<details className="panel padded"><summary>Account statement & balance age</summary><AccountStatement account={profile} requests={rows('credit_requests')} balances={rows('credit_balances')} manualCents={rows('seller_billing').find(billing=>billing.seller_id===profile.id)?.manual_cents||0} productName={productName}/></details>}
         <div className="toolbar">
           <div className="search">
             <Search size={17} />
@@ -2287,6 +2255,7 @@ export default function App() {
                   setData(current=>({...current,profiles:(current.profiles||[]).map(person=>person.id===saved.id?{...person,name:saved.name}:person)}));
                   setModal(null);setNotice('Seller name updated throughout GPOP.');
                 }}/></Modal>)}>Edit name</button>
+                <button className="secondary" disabled={!accountControls} onClick={()=>setModal(<Modal title="Account statement" close={()=>setModal(null)}><AccountStatement account={p} requests={rows('credit_requests')} balances={rows('credit_balances')} manualCents={rows('seller_billing').find(billing=>billing.seller_id===p.id)?.manual_cents||0} productName={productName}/></Modal>)}>Account statement</button>
                 <button
                   className="secondary"
                   disabled={!accountControls}
@@ -2462,12 +2431,13 @@ export default function App() {
         )}
       </div>
     );
-  else if (page === "Reports" && admin) content=<WeeklyReports/>;
+  else if (page === "Reports" && admin) content=<ReportsPage orders={rows("fulfillment_requests")} items={rows("fulfillment_items")} people={rows("profiles")} productName={productName}/>;
   else if (page === "Settings")
     content = (
       <div className="settings-grid">
         <AppearanceSettings />
         <AccessibilitySettings />
+        <OverviewSettings admin={admin} value={overviewLayout.value} onChange={overviewLayout.update}/>
         <WhatsNew />
         <InstallSettings />
         <NavigationSettings pages={nav.map(([route])=>route)} value={bookmarks} defaults={defaultBookmarks} onChange={setBookmarks}/>
@@ -2664,22 +2634,7 @@ export default function App() {
           ))}
         {admin && (
           <>
-            <h3 className="inset-title">Administrator audit</h3>
-            {rows("administrator_audit_logs").map((l) => (
-              <div className="ledger-row" key={l.id}>
-                <span>
-                  {status(l.action)} · {person(l.actor_id)}
-                  <small>{l.details?.reason}</small>
-                  {l.action === "set_seller_outstanding" && (
-                    <small>
-                      {money(l.details.old_outstanding_cents)} →{" "}
-                      {money(l.details.new_outstanding_cents)}
-                    </small>
-                  )}
-                </span>
-                <small>{new Date(l.created_at).toLocaleString()}</small>
-              </div>
-            ))}
+            <AuditHistory initial={rows("administrator_audit_logs")} people={rows("profiles")}/>
             <h3 className="inset-title">Inventory ledger</h3>
             {rows("inventory_ledger").map((l) => (
               <div className="ledger-row" key={l.id}>
@@ -2751,7 +2706,7 @@ export default function App() {
       "Verify funds received, then approve product credits.",
   };
   return (
-    <div className="app">
+    <div className={`app ${admin&&overviewLayout.value.attentionOnly&&['Overview','Dashboard'].includes(page)?'attention-dashboard':''}`}>
       {mobile && (
         <div className="navigation-backdrop" onClick={closeNavigation} aria-hidden="true" />
       )}
@@ -3592,4 +3547,3 @@ function Auth({
     </div>
   );
 }
-

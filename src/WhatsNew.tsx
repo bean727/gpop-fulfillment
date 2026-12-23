@@ -61,6 +61,21 @@ export default function WhatsNew() {
         </ul>
       </details>
       <details>
+        <summary>Account statements, reports & overview</summary>
+        <ul>
+          <li>
+            Download account statements, check balance age and preview balance
+            adjustments.
+          </li>
+          <li>Search administrator history and load older changes by date.</li>
+          <li>Customize overview cards or focus on items needing attention.</li>
+          <li>
+            View platform, credit-type, seller-product and fulfillment-time
+            breakdowns alongside existing weekly sales.
+          </li>
+        </ul>
+      </details>
+      <details>
         <summary>Reading preferences</summary>
         <p>Settings now includes larger text and reduced animations.</p>
       </details>

@@ -72,6 +72,7 @@ export async function read(table: string, options?: { limit?: number }) {
     query = query
       .order("created_at", { ascending: false })
       .limit(options.limit);
+  if(table==='administrator_audit_logs')query=query.order('id',{ascending:false});
   const { data, error } = await query;
   if (error) throw error;
   return data || [];

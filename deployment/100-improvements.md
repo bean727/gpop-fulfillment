@@ -47,26 +47,26 @@ Workflow-sensitive features remain pending the user’s requested review; no def
 39. **Per-label upload progress** — Implemented and published in 2de5d08; mobile browser test covers recovered bundles and link-only submission.
 40. **Retry only failed files during bulk upload** — Implemented and published in 2de5d08; mobile browser test covers recovered bundles and link-only submission.
 41. **Clear fulfillment order timelines** — Existing: src/App.tsx viewOrder: order_status_history
-42. **Filter orders by carrier** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
-43. **Filter orders by platform** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
-44. **Filter orders by credited or uncredited submission** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
-45. **Save frequently used order filters** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
+42. **Filter orders by carrier** — Implemented and published in 26f404d; 287 tests and mobile saved-view checks passed.
+43. **Filter orders by platform** — Implemented and published in 26f404d; 287 tests and mobile saved-view checks passed.
+44. **Filter orders by credited or uncredited submission** — Implemented and published in 26f404d; 287 tests and mobile saved-view checks passed.
+45. **Save frequently used order filters** — Implemented and published in 26f404d; 287 tests and mobile saved-view checks passed.
 46. **Admin-only internal order notes** — Existing: src/App.tsx viewOrder: fulfillment_internal_notes internal notes
 47. **Assign fulfillment orders to admins** — Pending.
 48. **Optional urgent-order priority badges** — Pending.
-49. **Highlight longest-waiting orders** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
+49. **Highlight longest-waiting orders** — Implemented and published in 26f404d; 287 tests and mobile saved-view checks passed.
 50. **Packing checklists for bundles** — Pending.
 51. **Scan an item code to confirm packing** — Deferred: user excluded required packing scans; no required scan step will be added.
 52. **Warn when a scanned item does not match** — Pending.
 53. **Optional partial fulfillment** — Pending.
-54. **Tracking links in order details** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
+54. **Tracking links in order details** — Implemented and published in 26f404d; 287 tests and mobile saved-view checks passed.
 55. **Seller order-problem reports** — Pending.
 56. **Named Depop Tools work sessions** — Pending.
 57. **Recover label sessions after a crash** — Pending.
 58. **Imported-label thumbnail grid** — Pending.
 59. **Drag labels into print order** — Pending.
 60. **Optional complete PDF preview** — Deferred: user excluded required PDF preview; no forced preview step will be added.
-61. **Separate shipping-label and report-page counts** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
+61. **Separate shipping-label and report-page counts** — Implemented and published in 26f404d; 287 tests and mobile saved-view checks passed.
 62. **Low-resolution label warnings** — Pending.
 63. **Duplicate tracking-number detection within a batch** — Existing: trackDuplicates checks both source page identity and tracking number.
 64. **Source order beside each imported GPOP label** — Existing: submitted labels carry the source order reference in the displayed filename.
@@ -75,32 +75,32 @@ Workflow-sensitive features remain pending the user’s requested review; no def
 67. **Remember confirmed matches** — Pending.
 68. **Original and cropped label comparison** — Pending.
 69. **Apply crop settings to similar pages** — Pending.
-70. **Printer scale and alignment calibration page** — Implemented in order/printing batch; 287 tests and mobile saved-view checks passed; deployment pending.
+70. **Printer scale and alignment calibration page** — Implemented and published in 26f404d; 287 tests and mobile saved-view checks passed.
 71. **Searchable print-batch numbers** — Pending.
 72. **Show orders completed by a print batch** — Pending.
 73. **Record reprints separately** — Pending.
-74. **Reprint selected orders without changing completion** — Pending.
+74. **Reprint selected orders without changing completion** — Existing: Include closed orders allows reprints; completion RPC and weekly-sales identities preserve completed orders and deduplicate known exports.
 75. **Unresolved-issues checklist before export** — Existing: Review unresolved and export warnings identify unmatched/review-needed labels.
-76. **Seller account statements** — Pending.
-77. **Credit and balance statement CSV exports** — Pending.
+76. **Seller account statements** — Implemented in account/report batch; current weekly sales definition remains unchanged; final verification and deployment pending.
+77. **Credit and balance statement CSV exports** — Implemented in account/report batch; current weekly sales definition remains unchanged; final verification and deployment pending.
 78. **Show orders using each credit purchase** — Pending.
 79. **Optional pay-later spending limits** — Excluded by user: no spending limits.
 80. **Optional outstanding-balance threshold notifications** — Pending.
-81. **Preview admin balance changes** — Pending.
+81. **Preview admin balance changes** — Implemented in account/report batch; current weekly sales definition remains unchanged; final verification and deployment pending.
 82. **Reviewable payment reminders** — Pending.
-83. **Unpaid-balance aging** — Pending.
+83. **Unpaid-balance aging** — Implemented in account/report batch; current weekly sales definition remains unchanged; final verification and deployment pending.
 84. **Payment evidence linked to a request** — Pending.
 85. **Duplicate-payment-evidence flags** — Pending.
-86. **Admin action-only dashboard** — Pending.
-87. **Customizable overview cards** — Pending.
-88. **Report breakdown by platform** — Pending.
-89. **Credited versus uncredited reports** — Pending.
-90. **Separate label-export metrics from confirmed sales** — Preserve current weekly sales definition; optional separate metrics only.
+86. **Admin action-only dashboard** — Implemented in account/report batch; current weekly sales definition remains unchanged; final verification and deployment pending.
+87. **Customizable overview cards** — Implemented in account/report batch; current weekly sales definition remains unchanged; final verification and deployment pending.
+88. **Report breakdown by platform** — Implemented in account/report batch; current weekly sales definition remains unchanged; final verification and deployment pending.
+89. **Credited versus uncredited reports** — Implemented in account/report batch; current weekly sales definition remains unchanged; final verification and deployment pending.
+90. **Separate label-export metrics from confirmed sales** — Implemented in account/report batch; current weekly sales definition remains unchanged; final verification and deployment pending.
 91. **Optional returns and refunds with net-sales reporting** — Pending.
 92. **Weekly report CSV exports** — Existing: src/WeeklyReports.tsx download CSV
-93. **Per-seller frequently submitted products** — Pending.
-94. **Submission-to-fulfillment time reporting** — Pending.
-95. **Searchable important-admin-change history** — Pending.
+93. **Per-seller frequently submitted products** — Implemented in account/report batch; current weekly sales definition remains unchanged; final verification and deployment pending.
+94. **Submission-to-fulfillment time reporting** — Implemented in account/report batch; current weekly sales definition remains unchanged; final verification and deployment pending.
+95. **Searchable important-admin-change history** — Implemented in account/report batch; current weekly sales definition remains unchanged; final verification and deployment pending.
 96. **Optional Face ID/Touch ID sign-in using passkeys** — Excluded by user: no passkeys.
 97. **Separate admin permissions** — Pending.
 98. **View and revoke sign-in sessions** — Pending.
