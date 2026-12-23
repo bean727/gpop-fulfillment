@@ -2515,3 +2515,11 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .label-link-import p { margin:12px 0 0; overflow-wrap:anywhere; }
 
 .product-source { display:inline-flex;align-items:center;gap:4px;font-size:13px;margin:4px 0 12px;color:var(--accent); }
+
+.product-editor-intro { margin:0 0 20px;line-height:1.6; }
+.product-editor-section { padding:0 0 20px;margin:0 0 20px;border-bottom:1px solid var(--border); }
+.product-editor-section h3 { font-size:15px;margin:0 0 18px; }
+.field-help { color:var(--muted);font-size:12px;line-height:1.5;margin:-7px 0 18px; }
+.product-editor-extra { margin:0 0 20px;border:1px solid var(--border);border-radius:12px;padding:14px; }
+.product-editor-extra summary { cursor:pointer;font-weight:600;font-size:14px; }
+.product-editor-extra[open] summary { margin-bottom:16px; }

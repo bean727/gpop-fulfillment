@@ -42,6 +42,8 @@ import {authPersistence} from "./api";
 import {InstallSettings, useOnline} from "./AppComfort";
 import ShortcutSharing from "./ShortcutSharing";
 import SharedLabelReceiver from "./SharedLabelReceiver";
+import ProductCategoryField from "./ProductCategoryField";
+import {productCategories} from "./productFields";
 import {primaryCatalogCode} from "./catalog";
 import {productAssetURLs,productAssetBlob} from "./productAssets";
 import LabelLinkImport from "./LabelLinkImport";
@@ -778,33 +780,27 @@ export default function App() {
             },"Product saved across GPOP and Depop Tools.");
           }}
         >
-          <p className="info">This is the shared product used in shipping, the catalog, and Depop Tools. Add photos from its product card after saving.</p>
-          <Field label="Item code (leave blank to assign automatically)"><input name="code" defaultValue={primaryCatalogCode(p.id,rows("product_catalog_codes"))} readOnly={!!primaryCatalogCode(p.id,rows("product_catalog_codes"))} maxLength={7} placeholder="e.g. W40" /></Field>
-          <Field label="Depop listing URL (optional)"><input name="depop_listing_url" type="url" defaultValue={p.depop_listing_url||''} placeholder="https://www.depop.com/products/…" maxLength={500} /></Field>
-          <Field label="Suggested resale price (optional)"><input name="suggested_resale" type="number" min="0" max="9999999.99" step="0.01" defaultValue={p.suggested_resale_cents==null?'':(p.suggested_resale_cents/100).toFixed(2)} placeholder="Leave blank if unknown" /></Field>
-          {[
-            ["name", "Product name"],
-            ["category", "Category"],
-            ["condition", "Condition"],
-            ["dimensions", "Dimensions"],
-            ["weight", "Weight"],
-          ].map(([key, label]) => (
-            <Field key={key} label={label}>
-              <input
-                name={key}
-                defaultValue={p[key] || ""}
-                required={key === "name"}
-              />
-            </Field>
-          ))}
-          {[
-            ["description", "Description"],
-            ["specifications", "Specifications"],
-          ].map(([key, label]) => (
-            <Field key={key} label={label}>
-              <textarea name={key} defaultValue={p[key] || ""} />
-            </Field>
-          ))}
+          <p className="muted product-editor-intro">Add the details once. They stay in sync across your catalog, shipping, and Depop Tools.</p>
+          <div className="product-editor-section">
+            <h3>Product basics</h3>
+            <Field label="Product name"><input name="name" defaultValue={p.name||''} required maxLength={160} placeholder="What are you selling?" autoFocus /></Field>
+            <ProductCategoryField categories={rows("products").map(product=>product.category)} current={p.category||''}/>
+            <Field label="Condition"><select name="condition" defaultValue={p.condition||''}><option value="">Not provided</option>{productCategories(['Brand new','Like new','Excellent condition','Very good','Good','Used'],p.condition||'').map(value=><option key={value} value={value}>{value}</option>)}</select></Field>
+            <Field label="Description"><textarea name="description" defaultValue={p.description||''} maxLength={10000} rows={4} placeholder="Describe the item, materials, and finish." /></Field>
+          </div>
+          <div className="product-editor-section">
+            <h3>Code, price &amp; listing</h3>
+            <Field label="Item code"><input name="code" defaultValue={primaryCatalogCode(p.id,rows("product_catalog_codes"))} readOnly={!!primaryCatalogCode(p.id,rows("product_catalog_codes"))} maxLength={7} placeholder="Assigned automatically if left blank" /></Field>
+            <p className="field-help">Existing codes stay fixed so past labels and orders keep matching.</p>
+            <Field label="Suggested resale price (optional)"><input name="suggested_resale" type="number" min="0" max="9999999.99" step="0.01" defaultValue={p.suggested_resale_cents==null?'':(p.suggested_resale_cents/100).toFixed(2)} placeholder="Leave blank if unknown" /></Field>
+            <Field label="Depop listing URL (optional)"><input name="depop_listing_url" type="url" defaultValue={p.depop_listing_url||''} placeholder="https://www.depop.com/products/…" maxLength={500} /></Field>
+          </div>
+          <details className="product-editor-extra" open={!!(p.dimensions||p.weight||p.specifications)}><summary>More details (optional)</summary>
+            <Field label="Dimensions"><input name="dimensions" defaultValue={p.dimensions||''} maxLength={400} placeholder="e.g. length or measurements" /></Field>
+            <Field label="Weight"><input name="weight" defaultValue={p.weight||''} maxLength={100} /></Field>
+            <Field label="Specifications"><textarea name="specifications" defaultValue={p.specifications||''} maxLength={10000} rows={3} /></Field>
+          </details>
+          <p className="muted">After saving, use Add photo on the product card to upload and crop photos.</p>
           <button className="primary full" type="submit">
             Save product
           </button>
