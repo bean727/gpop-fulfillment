@@ -43,6 +43,11 @@ import {InstallSettings, useOnline} from "./AppComfort";
 import ShortcutSharing from "./ShortcutSharing";
 import SharedLabelReceiver from "./SharedLabelReceiver";
 import ProductEditor from "./ProductEditor";
+import {AccessibilitySettings,useAccessibility} from "./Accessibility";
+import WhatsNew from "./WhatsNew";
+import ProductHistory from "./ProductHistory";
+import ProductCategoryField from "./ProductCategoryField";
+import {missingProductDetails} from "./productImprovements";
 import {createProductDraftSaver} from "./productDraftSave";
 import {primaryCatalogCode} from "./catalog";
 import {productAssetURLs,productAssetBlob} from "./productAssets";
@@ -243,6 +248,7 @@ function Modal({
 const shippingMarketplaces=["Vinted","Depop","eBay","Etsy","Poshmark","Mercari","Facebook Marketplace","Whatnot","Grailed","Vestiaire Collective"];
 
 export default function App() {
+  const {reducedMotion}=useAccessibility();
   const [session, setSession] = useState<any>(null),
     [loading, setLoading] = useState(configured),
     [data, setData] = useState<Record<string, Row[]>>({}),
@@ -283,7 +289,7 @@ export default function App() {
   useEffect(()=>{let active=true;setSellerRemovalReady(false);if(admin&&db)void db.rpc('account_access_capabilities').then(({data})=>{if(active)setSellerRemovalReady(data?.remove_sellers===true);});return()=>{active=false;};},[admin,session?.user.id]);
   const defaultBookmarks=admin?["Overview","Inventory","Sellers","Fulfillment"]:["Dashboard","Browse Products","My Credits","My Orders"];
   const {bookmarks,setBookmarks}=useNavBookmarks(session?.user.id||"signed-out",admin?"admin":"seller",nav.map(([route])=>route),defaultBookmarks);
-  const rows = (t: string) => (data[t] || []).filter((row) => t !== "products" || !row.merged_into);
+  const rows = (t: string) => {const found=(data[t] || []).filter((row) => t !== "products" || !row.merged_into);return t==="product_images"?found.sort((a,b)=>a.position-b.position||a.id.localeCompare(b.id)):found;};
   const refreshQueue=useRef<{account:string|null;run:(fresh?:boolean)=>Promise<void>}|null>(null);
   const reloadNow = async () => {
     if (!db || accountId.current !== (session?.user.id || null)) return;
@@ -453,6 +459,8 @@ export default function App() {
   useSidebarSwipe(mobile,setMobile);
   useEffect(()=>{const query=matchMedia('(max-width: 760px)');const resize=()=>{if(!query.matches)setMobile(false);};query.addEventListener('change',resize);return()=>query.removeEventListener('change',resize);},[]);
   useEffect(()=>{window.scrollTo({top:0,left:0,behavior:'instant'});},[page]);
+  const [selectedProductIds,setSelectedProductIds]=useState<string[]>([]);
+  useEffect(()=>setSelectedProductIds([]),[session?.user.id]);
   const closeNavigation = () => {
     setMobile(false);
     menuButton.current?.focus();
@@ -696,6 +704,7 @@ export default function App() {
           </span>
         </div>
         <p className="prewrap">{p.specifications}</p>
+        {!!Object.keys(p.attributes||{}).length&&<div className="specs">{Object.entries(p.attributes).map(([key,value])=><span key={key}>{key[0].toUpperCase()+key.slice(1)} <b>{String(value)}</b></span>)}</div>}
         {vs.map((v) => (
           <div className="variant-row" key={v.id}>
             <div>
@@ -765,25 +774,27 @@ export default function App() {
   };
   const editProduct = (p: Row = {}) => {
     let saving=false;
+    const sourceId=p.id||p.__copy_media_id;
+    const originalMedia=rows("product_images").filter(image=>image.product_id===sourceId).map(image=>({id:image.id,path:image.path,url:assetUrls[image.path]}));
+    let expectedPaths=p.id?originalMedia.map(image=>image.path):[];
     const save=createProductDraftSaver(p,{
       save:async payload=>{
-        const {data,error}=await db!.rpc('save_catalog_product',{payload});
+        const {data,error}=await db!.rpc('save_product_details',{payload});
         if(error)throw error;
         return data as {id:string;code:string};
       },
       upload:photo=>upload("product-assets",photo),
-      attach:async(productId,path)=>{
-        const {data,error}=await db!.from("product_images").select("id").eq("product_id",productId).eq("path",path).limit(1);
-        if(error)throw error;
-        if(!data?.length)await command("add_image",{product_id:productId,path});
+      media:async(productId,paths)=>{
+        const {error}=await db!.rpc('set_product_media',{pid:productId,photos:paths,expected_paths:expectedPaths});
+        if(error)throw error;expectedPaths=paths;
       },
     });
     setModal(<Modal title={p.id?"Edit product":"Create a product"} close={()=>{if(!saving)setModal(null);}}>
-      <ProductEditor product={p} categories={rows("products").map(product=>product.category)} code={primaryCatalogCode(p.id,rows("product_catalog_codes"))}
-        existingPhotos={rows("product_images").filter(image=>image.product_id===p.id).map(image=>assetUrls[image.path]).filter(Boolean)}
+      <ProductEditor accountId={session?.user.id||""} product={p} products={rows("products")} categories={rows("products").map(product=>product.category)} code={primaryCatalogCode(p.id,rows("product_catalog_codes"))}
+        initialMedia={originalMedia}
         onBusy={value=>{saving=value;}}
-        onSave={async(fields,photos)=>{
-          await save(fields,photos);
+        onSave={async(fields,media,onIdentity)=>{
+          await save(fields,media.flatMap(item=>item.file?[item.file]:[]),{media,onIdentity});
           setModal(null);setNotice("Product and photos saved across GPOP and Depop Tools.");await reload(true);
         }}/>
     </Modal>);
@@ -1321,7 +1332,7 @@ export default function App() {
     .filter(
       (p) =>
         (admin || !p.archived) &&
-        `${p.name} ${p.category} ${rows("product_catalog_codes").filter((entry) => entry.product_id === p.id).map((entry) => entry.code).join(" ")}`
+        `${p.name} ${p.category} ${(p.tags||[]).join(" ")} ${rows("product_catalog_codes").filter((entry) => entry.product_id === p.id).map((entry) => entry.code).join(" ")}`
           .toLowerCase()
           .includes(search.toLowerCase()) &&
         (category === "All categories" || p.category === category),
@@ -1392,6 +1403,7 @@ export default function App() {
           <Grid2X2 size={18} />
         </span>
       </div>
+      {admin&&<div className="button-row"><button type="button" className="secondary" onClick={()=>setSelectedProductIds(selectedProductIds.length?[]:visibleProducts.slice(0,100).map(product=>product.id))}>{selectedProductIds.length?'Clear selection':'Select shown products'}</button>{selectedProductIds.length>0&&<button type="button" className="secondary" onClick={()=>setModal(<Modal title="Change selected categories" close={()=>setModal(null)}><p>{selectedProductIds.length} selected product(s) will use this category.</p><form onSubmit={event=>{event.preventDefault();const category=String(new FormData(event.currentTarget).get('category')||'');void run(async()=>{const {error}=await db!.rpc('bulk_product_category',{ids:selectedProductIds,category_name:category});if(error)throw error;setSelectedProductIds([]);},'Selected product categories updated.');}}><ProductCategoryField categories={rows('products').map(product=>product.category)}/><button className="primary">Apply category</button></form></Modal>)}>Change category ({selectedProductIds.length})</button>}</div>}
       <p className="results">
         {visibleProducts.length} products{" "}
         <span>Handpicked. Ready to list.</span>
@@ -1421,9 +1433,9 @@ export default function App() {
               <motion.article
                 className="product-card"
                 key={p.id}
-                initial={{ opacity: 0, y: 10 }}
+                initial={reducedMotion?false:{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.035 }}
+                transition={reducedMotion?{duration:0}:{ delay: i * 0.035 }}
               >
                 <button
                   className="product-image"
@@ -1440,6 +1452,8 @@ export default function App() {
                 </button>
                 <div className="product-body">
                   <h3>{p.name}</h3>
+                  {admin&&missingProductDetails(p,rows("product_images").filter(image=>image.product_id===p.id).length).length>0&&<small className="product-missing">Missing: {missingProductDetails(p,rows("product_images").filter(image=>image.product_id===p.id).length).join(', ')}</small>}
+                  {!!p.tags?.length&&<div className="product-tags">{p.tags.map((tag:string)=><span key={tag}>{tag}</span>)}</div>}
                   <p className="product-meta">{rows("product_catalog_codes").filter((entry) => entry.product_id === p.id).map((entry) => entry.code).join(" · ")}</p>
                   <p className="product-meta">
                     {p.condition && <>{p.condition} · </>}
@@ -1476,9 +1490,12 @@ export default function App() {
                   </button>
                   {admin && (
                     <div className="admin-card-actions">
+                      <label className="catalog-select"><input type="checkbox" checked={selectedProductIds.includes(p.id)} disabled={!selectedProductIds.includes(p.id)&&selectedProductIds.length>=100} onChange={event=>setSelectedProductIds(current=>event.target.checked?[...current,p.id]:current.filter(id=>id!==p.id))}/> Select product</label>
                       <button onClick={() => editProduct(p)}>
                         Edit product
                       </button>
+                      <button onClick={()=>editProduct({...p,id:undefined,__copy_media_id:p.id,name:p.name+' (copy)',depop_listing_url:''})}>Duplicate product</button>
+                      <button onClick={()=>setModal(<Modal title="Product edit history" close={()=>setModal(null)}><ProductHistory product={p}/></Modal>)}>Edit history</button>
                       <button onClick={() => editVariant({}, p.id)}>
                         Add variant
                       </button>
@@ -2437,6 +2454,8 @@ export default function App() {
     content = (
       <div className="settings-grid">
         <AppearanceSettings />
+        <AccessibilitySettings />
+        <WhatsNew />
         <InstallSettings />
         <NavigationSettings pages={nav.map(([route])=>route)} value={bookmarks} defaults={defaultBookmarks} onChange={setBookmarks}/>
         {!admin && <ShortcutSharing key={session?.user.id} />}

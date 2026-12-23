@@ -2531,3 +2531,26 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .product-photo-drafts button { min-height:36px; padding:6px; font-size:12px; }
 .product-photo-discard { display:inline; min-height:44px; padding:4px; text-decoration:underline; }
 .product-editor-fields:disabled { opacity:.7; }
+.product-photo-tile {position:relative;display:grid;gap:6px;min-width:0;}
+.product-photo-drafts>div {width:124px;}
+.product-photo-tile img {width:124px;height:124px;}
+.photo-cover {position:absolute;top:5px;left:5px;background:var(--surface);color:var(--heading);border-radius:6px;padding:3px 6px;font-size:10px;}
+.photo-tile-actions {display:flex;gap:5px;}
+.photo-tile-actions button {flex:1;}
+.product-tags {display:flex;gap:5px;flex-wrap:wrap;margin:8px 0;}
+.product-tags span {background:var(--surface-raised);padding:3px 8px;border-radius:20px;font-size:11px;}
+.product-missing {display:block;color:var(--muted);margin:8px 0;}
+.product-seller-preview {padding:16px;margin:16px 0;border:1px solid var(--border);border-radius:12px;}
+.product-history-list {display:grid;gap:8px;margin-bottom:16px;}
+.catalog-select {display:flex;gap:8px;align-items:center;min-height:44px;width:100%;}
+.catalog-select input {width:auto;}
+.draft-recovery {margin-bottom:16px;}
+:root[data-text-size="large"] {--reading-scale:1.15;}
+:root[data-text-size="larger"] {--reading-scale:1.3;}
+:root:is([data-text-size="large"],[data-text-size="larger"]) .app :is(p,label,input,select,textarea,button,td,th,summary) {font-size:calc(14px * var(--reading-scale));line-height:1.5;}
+:root:is([data-text-size="large"],[data-text-size="larger"]) .app :is(small,.muted,.field-help) {font-size:calc(12px * var(--reading-scale));}
+:root:is([data-text-size="large"],[data-text-size="larger"]) .app h3 {font-size:calc(16px * var(--reading-scale));}
+:root[data-reduce-motion="true"] *, :root[data-reduce-motion="true"] *::before, :root[data-reduce-motion="true"] *::after {animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important;}
+.whats-new details {margin:12px 0;}
+.whats-new summary {cursor:pointer;font-weight:600;min-height:44px;align-content:center;}
+.whats-new li {margin:8px 0;line-height:1.6;}

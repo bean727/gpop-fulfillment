@@ -18,7 +18,7 @@ beforeAll(async()=>{
  await pg.query("update public.profiles set role='admin' where id=$1",[admin]);
  await pg.exec("insert into public.products(name) values('Silver Digital Watch'),('John Pork Chain')");
  await pg.exec(sql('202612080001_catalog_names.sql'));await pg.exec('alter table public.products add column merged_into uuid references public.products(id)');
- await pg.exec(sql('20261223042802_centralized_products.sql'));await identity(admin);
+ await pg.exec(sql('20261223042802_centralized_products.sql'));await pg.exec(sql('20261223203852_product_workbench_improvements.sql'));await identity(admin);
 },30000);afterAll(async()=>pg.close());
 it('creates one shared identity with a price while leaving unknown fulfillment prices unset',async()=>{
  saved=await save({name:"No Brand Women's Gold Watch",category:'Watches',condition:'Brand new',depop_listing_url:'https://www.depop.com/products/gold-watch-test',suggested_resale_cents:1999});expect(saved.code).toBe('W40');
@@ -50,4 +50,37 @@ it('imports the prepared Depop listing once with three photos and no invented wh
  await pg.exec(source);await pg.exec(source);
  const row=(await pg.query<any>(`select p.*, (select count(*)::int from public.product_images i where i.product_id=p.id) photos,(select count(*)::int from public.product_variants v where v.product_id=p.id) variants from public.products p join public.product_catalog_codes c on c.product_id=p.id where c.code='W40'`)).rows[0];
  expect(row.name).toBe("No Brand Women's Gold Watch");expect(row.photos).toBe(3);expect(row.variants).toBe(0);expect(row.suggested_resale_cents).toBe(1999);expect(row.weight).toBe('');
+});
+
+it('saves tags and category-specific details without changing code, credits or inventory',async()=>{
+ await identity(admin);
+ const result=(await pg.query<any>('select public.save_product_details($1::jsonb) result',[JSON.stringify({name:'Tagged watch',category:'Watches',tags:['gold','gold','classic'],attributes:{movement:'Quartz'},suggested_resale_cents:null})])).rows[0].result;
+ const product=(await pg.query<any>('select * from public.products where id=$1',[result.id])).rows[0];
+ expect(product.tags.sort()).toEqual(['classic','gold']);expect(product.attributes).toEqual({movement:'Quartz'});
+ expect((await pg.query<any>('select * from public.product_variants where product_id=$1',[result.id])).rows).toHaveLength(0);
+ await expect(pg.query('select public.save_product_details($1::jsonb)',[JSON.stringify({name:'Bad',attributes:{unexpected:'x'}})])).rejects.toThrow('Unsupported');
+});
+it('reorders covers, replaces photos, preserves image IDs and rejects unknown paths or stale edits',async()=>{
+ await identity(admin);const result=await save({name:'Media watch',category:'Watches'});
+ await pg.exec("insert into storage.objects(bucket_id,name) values('product-assets','photo-a.jpg'),('product-assets','photo-b.jpg'),('product-assets','photo-c.jpg')");
+ const media=(photos:string[],expected:string[])=>pg.query('select public.set_product_media($1,$2::jsonb,$3::text[])',[result.id,JSON.stringify(photos),expected]);
+ await media(['photo-a.jpg','photo-b.jpg'],[]);
+ const before=(await pg.query<any>('select * from public.product_images where product_id=$1 order by position',[result.id])).rows;
+ await media(['photo-b.jpg','photo-a.jpg'],['photo-a.jpg','photo-b.jpg']);
+ const after=(await pg.query<any>('select * from public.product_images where product_id=$1 order by position',[result.id])).rows;
+ expect(after.map(image=>image.path)).toEqual(['photo-b.jpg','photo-a.jpg']);expect(after[0].id).toBe(before[1].id);
+ await expect(media(['photo-c.jpg'],[])).rejects.toThrow('another session');
+ await expect(media(['missing.jpg'],['photo-a.jpg','photo-b.jpg'])).rejects.toThrow('Upload each photo');
+ await media(['photo-c.jpg'],['photo-a.jpg','photo-b.jpg']);await media(['photo-c.jpg'],['photo-a.jpg','photo-b.jpg']);
+ expect((await pg.query<any>('select path from public.product_images where product_id=$1',[result.id])).rows).toEqual([{path:'photo-c.jpg'}]);
+ await identity(seller);await expect(media([],['photo-c.jpg'])).rejects.toThrow('Administrator');
+ await pg.exec('set role authenticated');try{expect((await pg.query<any>('select * from public.product_revisions')).rows).toEqual([]);}finally{await pg.exec('reset role');}await identity(admin);
+});
+it('retains at most 20 historical versions and updates categories in an explicit selected batch',async()=>{
+ await identity(admin);const result=await save({name:'Revision watch',category:'Watches'});
+ for(let index=0;index<24;index++)await save({id:result.id,name:'Revision watch '+index,category:'Watches'});
+ expect((await pg.query<any>('select count(*)::int n from public.product_revisions where product_id=$1',[result.id])).rows[0].n).toBe(20);
+ await pg.query('select public.bulk_product_category($1::uuid[],$2)',[[result.id],'Accessories']);
+ expect((await pg.query<any>('select category from public.products where id=$1',[result.id])).rows[0].category).toBe('Accessories');
+ await identity(seller);await expect(pg.query('select public.bulk_product_category($1::uuid[],$2)',[[result.id],'Bad'])).rejects.toThrow('Administrator');await identity(admin);
 });

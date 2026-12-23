@@ -1,0 +1,51 @@
+export default function WhatsNew() {
+  return (
+    <section className="panel padded whats-new">
+      <h3>What's new in GPOP</h3>
+      <p className="muted">Recent changes to your workspace.</p>
+      <details open>
+        <summary>Product photos, drafts & catalog improvements</summary>
+        <ul>
+          <li>
+            Choose several photos, review crops, replace existing photos and
+            reorder your cover.
+          </li>
+          <li>
+            Recover product drafts and their added photos on this device for up
+            to 14 days.
+          </li>
+          <li>
+            Use category suggestions, tags, optional product details and a
+            seller preview.
+          </li>
+          <li>
+            Check possible duplicates, edit selected categories and view the
+            latest 20 product versions.
+          </li>
+        </ul>
+      </details>
+      <details>
+        <summary>Saved accounts & label safety</summary>
+        <ul>
+          <li>
+            Saved accounts stay signed in across visits. Previously saved names
+            need one final sign-in.
+          </li>
+          <li>
+            Depop Tools excludes recognized FedEx labels and lists them in
+            Import messages.
+          </li>
+          <li>
+            A partially exported GPOP label PDF does not complete the whole
+            order.
+          </li>
+          <li>Label links work without choosing another file.</li>
+        </ul>
+      </details>
+      <details>
+        <summary>Reading preferences</summary>
+        <p>Settings now includes larger text and reduced animations.</p>
+      </details>
+    </section>
+  );
+}

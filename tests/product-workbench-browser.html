@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Product workbench test</title><div id="root" style="max-width:600px;margin:auto;padding:20px"></div><script type="module">
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import ProductEditor from '/src/ProductEditor.tsx';
+import '/src/styles.css';import '/src/theme.css';
+const initial={id:'source-image',url:'/catalog-products/w40/photo-1.jpg',path:'/catalog-products/w40/photo-1.jpg'};
+createRoot(document.getElementById('root')).render(React.createElement(React.StrictMode,null,React.createElement(ProductEditor,{product:{},products:[{id:'other',name:'Gold bracelet watch'}],categories:['Watches','Bracelets'],code:'',initialMedia:[],accountId:'smoke-account',onBusy(){},async onSave(fields,media,onIdentity){window.saved={fields,media:media.map(photo=>({id:photo.id,name:photo.file?.name,path:photo.path,size:photo.file?.size}))};await onIdentity({id:'10000000-0000-0000-0000-000000000088',code:'W88',name:fields.name});window.didSave=true;}})));
+</script></html>

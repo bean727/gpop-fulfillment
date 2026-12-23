@@ -1,9 +1,33 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import ProductCategoryField from "./ProductCategoryField";
+import ProductPhotos from "./ProductPhotos";
+import type { ProductMedia } from "./ProductPhotos";
+import type { ProductCheckpoint } from "./productDraftSave";
 import { productCategories } from "./productFields";
-import ListingPhoto from "./ListingPhoto";
-
+import { similarProducts, suggestCategory } from "./productImprovements";
+import { readDraft, writeDraft, removeDraft } from "./deviceDrafts";
+import type { Row } from "./domain";
+type Fields = Record<string, string>;
+type Draft = {
+  fields: Fields;
+  media: ProductMedia[];
+  checkpoint?: ProductCheckpoint;
+};
+type Props = {
+  product: Row;
+  products: Row[];
+  categories: unknown[];
+  code: string;
+  initialMedia: ProductMedia[];
+  accountId: string;
+  onSave: (
+    fields: Fields,
+    media: ProductMedia[],
+    onIdentity: (identity: ProductCheckpoint) => Promise<void>,
+  ) => Promise<void>;
+  onBusy: (busy: boolean) => void;
+};
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="field">
@@ -12,75 +36,248 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
     </label>
   );
 }
-function DraftPhoto({
-  file,
-  number,
-  remove,
-}: {
-  file: File;
-  number: number;
-  remove: () => void;
-}) {
-  const [url, setUrl] = useState("");
+export default function ProductEditor(props: Props) {
+  const key = `product:${props.accountId}:${props.product.id || props.product.__copy_media_id || "new"}`;
+  const [draft, setDraft] = useState<{ savedAt: number; value: Draft } | null>(
+      null,
+    ),
+    [restored, setRestored] = useState<Draft>(),
+    [ready, setReady] = useState(false),
+    [revision, setRevision] = useState(0);
   useEffect(() => {
-    const value = URL.createObjectURL(file);
-    setUrl(value);
-    return () => URL.revokeObjectURL(value);
-  }, [file]);
+    let active = true;
+    void readDraft<Draft>(key)
+      .then((value) => {
+        if (
+          active &&
+          value &&
+          value.value?.fields &&
+          Object.values(value.value.fields).every(
+            (field) => typeof field === "string",
+          ) &&
+          Array.isArray(value.value.media) &&
+          value.value.media.length <= 50 &&
+          value.value.media.every(
+            (item) =>
+              item &&
+              typeof item.id === "string" &&
+              (item.file instanceof File || typeof item.path === "string"),
+          )
+        )
+          setDraft(value);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [key]);
+  if (!ready) return <p role="status">Opening product form...</p>;
   return (
-    <div>
-      <img src={url} alt={`New product photo ${number}`} />
-      <button
-        type="button"
-        onClick={remove}
-        aria-label={`Remove photo ${number}`}
-      >
-        Remove
-      </button>
-    </div>
+    <>
+      {draft && (
+        <section className="info draft-recovery">
+          <strong>Unfinished product found</strong>
+          <p>
+            Saved on this device {new Date(draft.savedAt).toLocaleString()}.
+            Restore it to continue with its details and photos.
+          </p>
+          <div className="button-row">
+            <button
+              type="button"
+              onClick={() => {
+                setRestored(draft.value);
+                setDraft(null);
+                setRevision((value) => value + 1);
+              }}
+            >
+              Restore draft
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void removeDraft(key).catch(() => {});
+                setDraft(null);
+              }}
+            >
+              Discard saved draft
+            </button>
+          </div>
+        </section>
+      )}
+      <ProductEditorForm
+        key={revision}
+        {...props}
+        draftKey={key}
+        restored={restored}
+        allowAutosave={!draft}
+      />
+    </>
   );
 }
-export default function ProductEditor({
+function ProductEditorForm({
   product: p,
+  products,
   categories,
   code,
-  existingPhotos,
+  initialMedia,
   onSave,
   onBusy,
-}: {
-  product: Record<string, any>;
-  categories: unknown[];
-  code: string;
-  existingPhotos: string[];
-  onSave: (
-    fields: Record<string, FormDataEntryValue>,
-    photos: File[],
-  ) => Promise<void>;
-  onBusy: (busy: boolean) => void;
-}) {
-  const [photos, setPhotos] = useState<File[]>([]),
-    [photoEditor, setPhotoEditor] = useState(0),
+  draftKey,
+  restored,
+  allowAutosave,
+}: Props & { draftKey: string; restored?: Draft; allowAutosave: boolean }) {
+  const initial: Fields = {
+    name: p.name || "",
+    category: p.category || "",
+    condition: p.condition || "",
+    description: p.description || "",
+    code,
+    suggested_resale:
+      p.suggested_resale_cents == null
+        ? ""
+        : (p.suggested_resale_cents / 100).toFixed(2),
+    depop_listing_url: p.depop_listing_url || "",
+    dimensions: p.dimensions || "",
+    weight: p.weight || "",
+    specifications: p.specifications || "",
+    tags: (p.tags || []).join(", "),
+    ...Object.fromEntries(
+      Object.entries(p.attributes || {}).map(([name, value]) => [
+        "attribute_" + name,
+        String(value),
+      ]),
+    ),
+  };
+  const [fields, setFields] = useState<Fields>(restored?.fields || initial),
+    [media, setMedia] = useState<ProductMedia[]>(
+      () =>
+        restored?.media.map((item) => ({
+          ...item,
+          url:
+            initialMedia.find((current) => current.path === item.path)?.url ||
+            item.url,
+        })) || initialMedia,
+    ),
+    [checkpoint, setCheckpoint] = useState(restored?.checkpoint),
+    [categoryRevision, setCategoryRevision] = useState(0),
+    [preview, setPreview] = useState(false),
+    [dirty, setDirty] = useState(!!restored),
+    [savedAt, setSavedAt] = useState(""),
     [pendingPhoto, setPendingPhoto] = useState(false),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [storageWarning, setStorageWarning] = useState("");
+  const disposed = useRef(false),
+    saved = useRef(false),
+    latest = useRef<Draft>({ fields, media, checkpoint });
+  latest.current = { fields, media, checkpoint };
+  const changed = (name: string, value: string) => {
+    setFields((current) => ({ ...current, [name]: value }));
+    setDirty(true);
+  };
+  useEffect(() => {
+    disposed.current = false;
+    return () => {
+      disposed.current = true;
+    };
+  }, []);
+  useEffect(() => {
+    if (!dirty || !allowAutosave || saved.current) return;
+    const timer = setTimeout(() => {
+      void writeDraft(draftKey, latest.current)
+        .then(() => {
+          if (!disposed.current) setSavedAt(new Date().toLocaleTimeString());
+        })
+        .catch(() => {
+          if (!disposed.current)
+            setStorageWarning(
+              "This device could not save a draft. Keep this form open until you save the product.",
+            );
+        });
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [fields, media, checkpoint, dirty, allowAutosave, draftKey]);
+  useEffect(() => {
+    if (!dirty) return;
+    const leave = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", leave);
+    return () => window.removeEventListener("beforeunload", leave);
+  }, [dirty]);
+  const duplicates = similarProducts(fields.name, products, p.id),
+    suggestion = suggestCategory(fields.name, productCategories(categories));
+  const input = (
+    name: string,
+    label: string,
+    options: {
+      maxLength?: number;
+      type?: string;
+      placeholder?: string;
+      required?: boolean;
+    } = {},
+  ) => (
+    <Field label={label}>
+      <input
+        name={name}
+        value={fields[name] || ""}
+        onChange={(event) => changed(name, event.target.value)}
+        maxLength={options.maxLength || 160}
+        type={options.type || "text"}
+        placeholder={options.placeholder}
+        required={options.required}
+      />
+    </Field>
+  );
+  const attributes = fields.category.toLowerCase().includes("watch")
+    ? ["movement", "material", "color", "finish"]
+    : fields.category.toLowerCase().includes("belt")
+      ? ["length", "width", "material", "closure"]
+      : ["size", "material", "color"];
   return (
     <form
       onSubmit={async (event) => {
         event.preventDefault();
         if (busy || pendingPhoto) return;
-        const fields = Object.fromEntries(new FormData(event.currentTarget));
         setBusy(true);
         onBusy(true);
         setError("");
         try {
-          await onSave(fields, photos);
+          await onSave(
+            {
+              ...fields,
+              ...(checkpoint
+                ? {
+                    __saved_product_id: checkpoint.id,
+                    __saved_product_name: checkpoint.name,
+                  }
+                : {}),
+            },
+            media,
+            async (identity) => {
+              setCheckpoint(identity);
+              latest.current = { fields, media, checkpoint: identity };
+              try {
+                await writeDraft(draftKey, latest.current);
+              } catch {
+                setStorageWarning(
+                  "Keep this form open if saving a photo fails. Draft recovery is unavailable on this device.",
+                );
+              }
+            },
+          );
+          saved.current = true;
+          setDirty(false);
+          await removeDraft(draftKey).catch(() => {});
         } catch (failure) {
           setError(
-            failure instanceof Error
-              ? failure.message
-              : typeof failure === "object" && failure && "message" in failure
-                ? String(failure.message)
-                : "Could not save the product. Please try again.",
+            failure && typeof failure === "object" && "message" in failure
+              ? String(failure.message)
+              : "Could not save the product. Please try again.",
           );
         } finally {
           setBusy(false);
@@ -90,27 +287,51 @@ export default function ProductEditor({
     >
       <fieldset disabled={busy} className="product-editor-fields">
         <p className="muted product-editor-intro">
-          Add the details once. They stay in sync across your catalog, shipping,
-          and Depop Tools.
+          Add the details once. Your catalog, shipping and Depop Tools use the
+          same product.
         </p>
         <div className="product-editor-section">
           <h3>Product basics</h3>
-          <Field label="Product name">
-            <input
-              name="name"
-              defaultValue={p.name || ""}
-              required
-              maxLength={160}
-              placeholder="What are you selling?"
-              autoFocus
-            />
-          </Field>
+          {input("name", "Product name", {
+            required: true,
+            placeholder: "What are you selling?",
+          })}
+          {duplicates.length > 0 && (
+            <div className="info" role="status">
+              <strong>
+                Possible existing product{duplicates.length > 1 ? "s" : ""}
+              </strong>
+              <p>{duplicates.map((match) => match.product.name).join(" | ")}</p>
+              <small>
+                Check the catalog before creating another copy. This does not
+                block saving.
+              </small>
+            </div>
+          )}
+          {suggestion && suggestion !== fields.category && (
+            <button
+              type="button"
+              className="secondary small"
+              onClick={() => {
+                changed("category", suggestion);
+                setCategoryRevision((value) => value + 1);
+              }}
+            >
+              Use suggested category: {suggestion}
+            </button>
+          )}
           <ProductCategoryField
+            key={categoryRevision}
             categories={categories}
-            current={p.category || ""}
+            current={fields.category}
+            onValueChange={(value) => changed("category", value)}
           />
           <Field label="Condition">
-            <select name="condition" defaultValue={p.condition || ""}>
+            <select
+              name="condition"
+              value={fields.condition}
+              onChange={(event) => changed("condition", event.target.value)}
+            >
               <option value="">Not provided</option>
               {productCategories(
                 [
@@ -121,168 +342,160 @@ export default function ProductEditor({
                   "Good",
                   "Used",
                 ],
-                p.condition || "",
+                fields.condition,
               ).map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
+                <option key={value}>{value}</option>
               ))}
             </select>
           </Field>
           <Field label="Description">
             <textarea
               name="description"
-              defaultValue={p.description || ""}
+              value={fields.description}
+              onChange={(event) => changed("description", event.target.value)}
               maxLength={10000}
               rows={4}
-              placeholder="Describe the item, materials, and finish."
             />
           </Field>
+          {input("tags", "Tags (optional)", {
+            maxLength: 800,
+            placeholder: "e.g. gold, vintage, bestseller - separated by commas",
+          })}
         </div>
         <div className="product-editor-section">
           <h3>Code, price &amp; listing</h3>
           <Field label="Item code">
             <input
               name="code"
-              defaultValue={code}
-              readOnly={!!code}
+              value={checkpoint?.code || fields.code}
+              onChange={(event) => changed("code", event.target.value)}
+              readOnly={!!code || !!checkpoint}
               maxLength={7}
               placeholder="Assigned automatically if left blank"
             />
           </Field>
-          <p className="field-help">
-            Existing codes stay fixed so past labels and orders keep matching.
-          </p>
           <Field label="Suggested resale price (optional)">
             <input
               name="suggested_resale"
               type="number"
+              value={fields.suggested_resale}
+              onChange={(event) =>
+                changed("suggested_resale", event.target.value)
+              }
               min="0"
               max="9999999.99"
-              step="0.01"
-              defaultValue={
-                p.suggested_resale_cents == null
-                  ? ""
-                  : (p.suggested_resale_cents / 100).toFixed(2)
-              }
+              step=".01"
               placeholder="Leave blank if unknown"
             />
           </Field>
-          <Field label="Depop listing URL (optional)">
-            <input
-              name="depop_listing_url"
-              type="url"
-              defaultValue={p.depop_listing_url || ""}
-              placeholder="https://www.depop.com/products/…"
-              maxLength={500}
-            />
-          </Field>
+          {input("depop_listing_url", "Depop listing URL (optional)", {
+            type: "url",
+            maxLength: 500,
+            placeholder: "https://www.depop.com/products/...",
+          })}
         </div>
         <details
           className="product-editor-extra"
           open={!!(p.dimensions || p.weight || p.specifications)}
         >
           <summary>More details (optional)</summary>
-          <Field label="Dimensions">
-            <input
-              name="dimensions"
-              defaultValue={p.dimensions || ""}
-              maxLength={400}
-              placeholder="e.g. length or measurements"
-            />
-          </Field>
-          <Field label="Weight">
-            <input
-              name="weight"
-              defaultValue={p.weight || ""}
-              maxLength={100}
-            />
-          </Field>
+          {attributes.map((name) => (
+            <div key={name}>
+              {input(
+                "attribute_" + name,
+                name[0].toUpperCase() + name.slice(1),
+              )}
+            </div>
+          ))}
+          {input("dimensions", "Dimensions", { maxLength: 400 })}
+          {input("weight", "Weight", { maxLength: 100 })}
           <Field label="Specifications">
             <textarea
               name="specifications"
-              defaultValue={p.specifications || ""}
+              value={fields.specifications}
+              onChange={(event) =>
+                changed("specifications", event.target.value)
+              }
               maxLength={10000}
               rows={3}
             />
           </Field>
         </details>
-        <section className="product-editor-section">
-          <h3>Photos</h3>
-          <p className="field-help">
-            Take or choose a photo, crop it, then add it to this product. You
-            can add several photos before saving.
-          </p>
-          {existingPhotos.length > 0 && (
-            <div className="product-photo-drafts">
-              {existingPhotos.map((url, i) => (
-                <img
-                  key={url}
-                  src={url}
-                  alt={`Existing product photo ${i + 1}`}
-                />
-              ))}
-            </div>
-          )}
-          <div className="product-photo-drafts">
-            {photos.map((photo, i) => (
-              <DraftPhoto
-                key={i}
-                file={photo}
-                number={i + 1}
-                remove={() =>
-                  setPhotos((current) =>
-                    current.filter((_, index) => index !== i),
-                  )
-                }
-              />
-            ))}
-          </div>
-          <ListingPhoto
-            key={photoEditor}
-            staged
-            onSelectionChange={setPendingPhoto}
-            onUpload={async (prepare) => {
-              const photo = await prepare();
-              if (photo.size > 10 * 1024 * 1024)
-                throw new Error(
-                  "Photos must be 10 MB or smaller. Try cropping the photo.",
-                );
-              setPhotos((current) => [...current, photo]);
-              setPendingPhoto(false);
-              setPhotoEditor((current) => current + 1);
-            }}
-          />
-          {pendingPhoto && (
-            <p className="field-help">
-              Choose "Add cropped photo" or "Use original" before saving, or{" "}
-              <button
-                type="button"
-                className="product-photo-discard"
-                onClick={() => {
-                  setPendingPhoto(false);
-                  setPhotoEditor((current) => current + 1);
-                }}
-              >
-                discard this photo
-              </button>
-              .
+        <ProductPhotos
+          value={media}
+          onChange={(value) => {
+            setMedia(value);
+            setDirty(true);
+          }}
+          onPendingChange={setPendingPhoto}
+        />
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => setPreview((current) => !current)}
+        >
+          {preview ? "Hide seller preview" : "Preview as seller"}
+        </button>
+        {preview && (
+          <section className="product-seller-preview">
+            <h3>{fields.name || "Untitled product"}</h3>
+            <p>
+              {fields.category} {fields.condition && " | " + fields.condition}
             </p>
-          )}
-        </section>
-
+            <p className="prewrap">
+              {fields.description || "No description provided."}
+            </p>
+            <div className="product-tags">
+              {fields.tags
+                .split(",")
+                .filter((value) => value.trim())
+                .map((tag, index) => (
+                  <span key={index}>{tag.trim()}</span>
+                ))}
+            </div>
+            {fields.suggested_resale && (
+              <p>
+                Suggested resale: ${Number(fields.suggested_resale).toFixed(2)}
+              </p>
+            )}
+          </section>
+        )}
         {error && (
           <p role="alert" className="listing-photo-error">
             {error}
           </p>
         )}
-        <button
-          className="primary full"
-          type="submit"
-          disabled={busy || pendingPhoto}
-        >
-          {busy ? "Saving product & photos..." : "Save product"}
-        </button>
+        {storageWarning && (
+          <p role="status" className="muted">
+            {storageWarning}
+          </p>
+        )}
+        <p className="field-help" role="status">
+          {savedAt
+            ? `Draft saved on this device at ${savedAt}. Drafts expire after 14 days.`
+            : "Unfinished details and added photos are saved on this device."}
+        </p>
+        <div className="form-actions">
+          <button
+            type="button"
+            onClick={async () => {
+              await writeDraft(draftKey, latest.current)
+                .then(() => setSavedAt(new Date().toLocaleTimeString()))
+                .catch(() =>
+                  setStorageWarning("Draft could not be saved on this device."),
+                );
+            }}
+          >
+            Save draft
+          </button>
+          <button
+            className="primary"
+            type="submit"
+            disabled={busy || pendingPhoto}
+          >
+            {busy ? "Saving product & photos..." : "Save product"}
+          </button>
+        </div>
       </fieldset>
     </form>
   );

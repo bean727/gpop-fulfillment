@@ -8,6 +8,7 @@ new Function(
   readFileSync(new URL("../public/label-crop.js", import.meta.url), "utf8"),
 )(root);
 const crop = root.GPOPLabelCrop;
+new Function('globalThis',readFileSync(new URL('../public/carrier-policy.js',import.meta.url),'utf8'))(root);
 const view = {
   width: 792,
   height: 612,
@@ -132,7 +133,7 @@ it("imports prepared bytes, preserves original duplicate identity and suppresses
   const doc = {
     numPages: 1,
     getPage: async () => ({
-      getTextContent: async () => ({}),
+      getTextContent: async () => ({items:[]}),
       cleanup: () => {},
     }),
     destroy,
@@ -151,6 +152,7 @@ it("imports prepared bytes, preserves original duplicate identity and suppresses
     textRows: () => [],
     data: { pdfSeen: new Set(), pdf: [], labels: [] },
     issue: () => {},
+    GPOPCarrierPolicy:root.GPOPCarrierPolicy,
     GPOPLabelCrop: {
       autoCropDocument: async () => ({ bytes: normalized, pages: [1] }),
       inspectPage: async () => "Large margins",

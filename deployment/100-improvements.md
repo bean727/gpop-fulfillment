@@ -1,0 +1,112 @@
+# GPOP: 100 improvements
+
+Original request: implement all 100 while warning before workflow changes.
+
+Status: Pending = not implemented/verified. Existing = baseline verified. Implemented = code and tests complete; deployment tracked separately.
+
+Workflow-sensitive features remain pending the user’s requested review; no defaults, balances, credits or report meanings are changed implicitly.
+
+1. **Drag to reorder product photos, with the first becoming the cover** — Implemented in product-workbench batch; awaiting deployment.
+2. **Crop or replace a photo already added to the product form** — Implemented in product-workbench batch; awaiting deployment.
+3. **Select several product photos at once** — Implemented in product-workbench batch; awaiting deployment.
+4. **Compress product photos while keeping them sharp** — Implemented in product-workbench batch; awaiting deployment.
+5. **Remove photo backgrounds** — Excluded by latest user direction (background removal).
+6. **Warn when a product photo looks blurry** — Implemented in product-workbench batch; awaiting deployment.
+7. **Drag and drop photos onto the product form** — Implemented in product-workbench batch; awaiting deployment.
+8. **Save unfinished product forms as drafts** — Implemented in product-workbench batch; awaiting deployment.
+9. **Recover a product draft after closing the page** — Implemented in product-workbench batch; awaiting deployment.
+10. **Duplicate a product to create a similar listing** — Implemented in product-workbench batch; awaiting deployment.
+11. **Suggest categories based on the product name** — Implemented in product-workbench batch; awaiting deployment.
+12. **Add category-specific product fields** — Implemented in product-workbench batch; awaiting deployment.
+13. **Support product tags alongside categories** — Implemented in product-workbench batch; awaiting deployment.
+14. **Edit multiple products' categories at once** — Implemented in product-workbench batch; awaiting deployment.
+15. **Preview a product as sellers see it** — Implemented in product-workbench batch; awaiting deployment.
+16. **Show products missing photos or important details** — Implemented in product-workbench batch; awaiting deployment.
+17. **Detect possible duplicate products before saving** — Implemented in product-workbench batch; awaiting deployment.
+18. **Preview all affected items before merging** — Pending.
+19. **Offer a guarded undo period after merging** — Pending.
+20. **Keep product edit history with previous names and photos** — Implemented in product-workbench batch; awaiting deployment.
+21. **Favorites in the shipping product picker** — Pending.
+22. **Show recently selected shipping items per seller** — Pending.
+23. **Remember the seller's last-used shipping platform** — Pending.
+24. **Save frequently submitted bundles as presets** — Pending.
+25. **Duplicate a previous shipping submission** — Pending.
+26. **Save unfinished shipping submissions as drafts** — Pending.
+27. **Warn before leaving an unsaved shipping form** — Pending.
+28. **Reorder items within a bundle** — Pending.
+29. **Show thumbnails beside selected shipping items** — Pending.
+30. **Show a final shipping-submission checklist** — Pending.
+31. **Detect previously submitted labels** — Pending.
+32. **Identify the previous order containing a duplicate label** — Pending.
+33. **Read tracking numbers from uploaded labels** — Pending.
+34. **Read carriers from uploaded labels** — Pending.
+35. **Warn when platform and uploaded label conflict** — Pending.
+36. **Let sellers replace labels before fulfillment begins** — Pending.
+37. **Let sellers request cancellation before packing** — Pending.
+38. **Optional seller instructions per order** — Pending.
+39. **Per-label upload progress** — Pending.
+40. **Retry only failed files during bulk upload** — Pending.
+41. **Clear fulfillment order timelines** — Existing: src/App.tsx viewOrder: order_status_history
+42. **Filter orders by carrier** — Pending.
+43. **Filter orders by platform** — Pending.
+44. **Filter orders by credited or uncredited submission** — Pending.
+45. **Save frequently used order filters** — Pending.
+46. **Admin-only internal order notes** — Existing: src/App.tsx viewOrder: fulfillment_internal_notes internal notes
+47. **Assign fulfillment orders to admins** — Pending.
+48. **Optional urgent-order priority badges** — Pending.
+49. **Highlight longest-waiting orders** — Pending.
+50. **Packing checklists for bundles** — Pending.
+51. **Scan an item code to confirm packing** — Deferred: user excluded required packing scans; no required scan step will be added.
+52. **Warn when a scanned item does not match** — Pending.
+53. **Optional partial fulfillment** — Pending.
+54. **Tracking links in order details** — Pending.
+55. **Seller order-problem reports** — Pending.
+56. **Named Depop Tools work sessions** — Pending.
+57. **Recover label sessions after a crash** — Pending.
+58. **Imported-label thumbnail grid** — Pending.
+59. **Drag labels into print order** — Pending.
+60. **Optional complete PDF preview** — Deferred: user excluded required PDF preview; no forced preview step will be added.
+61. **Separate shipping-label and report-page counts** — Pending.
+62. **Low-resolution label warnings** — Pending.
+63. **Duplicate tracking-number detection within a batch** — Pending.
+64. **Source order beside each imported GPOP label** — Pending.
+65. **Explain automatic item matches** — Pending.
+66. **Highlight uncertain item matches** — Pending.
+67. **Remember confirmed matches** — Pending.
+68. **Original and cropped label comparison** — Pending.
+69. **Apply crop settings to similar pages** — Pending.
+70. **Printer scale and alignment calibration page** — Pending.
+71. **Searchable print-batch numbers** — Pending.
+72. **Show orders completed by a print batch** — Pending.
+73. **Record reprints separately** — Pending.
+74. **Reprint selected orders without changing completion** — Pending.
+75. **Unresolved-issues checklist before export** — Pending.
+76. **Seller account statements** — Pending.
+77. **Credit and balance statement CSV exports** — Pending.
+78. **Show orders using each credit purchase** — Pending.
+79. **Optional pay-later spending limits** — Excluded by user: no spending limits.
+80. **Optional outstanding-balance threshold notifications** — Pending.
+81. **Preview admin balance changes** — Pending.
+82. **Reviewable payment reminders** — Pending.
+83. **Unpaid-balance aging** — Pending.
+84. **Payment evidence linked to a request** — Pending.
+85. **Duplicate-payment-evidence flags** — Pending.
+86. **Admin action-only dashboard** — Pending.
+87. **Customizable overview cards** — Pending.
+88. **Report breakdown by platform** — Pending.
+89. **Credited versus uncredited reports** — Pending.
+90. **Separate label-export metrics from confirmed sales** — Preserve current weekly sales definition; optional separate metrics only.
+91. **Optional returns and refunds with net-sales reporting** — Pending.
+92. **Weekly report CSV exports** — Existing: src/WeeklyReports.tsx download CSV
+93. **Per-seller frequently submitted products** — Pending.
+94. **Submission-to-fulfillment time reporting** — Pending.
+95. **Searchable important-admin-change history** — Pending.
+96. **Optional Face ID/Touch ID sign-in using passkeys** — Excluded by user: no passkeys.
+97. **Separate admin permissions** — Pending.
+98. **View and revoke sign-in sessions** — Pending.
+99. **Adjust text size and reduce animations** — Implemented in product-workbench batch; awaiting deployment.
+100. **What's new panel** — Implemented in product-workbench batch; awaiting deployment.
+
+Additional request: keep all saved accounts signed in across browser restarts, refreshing sessions on switching. Implemented and live: commit 529156d, persistent sessions with refresh on switching.
+
+Additional request: exclude FedEx labels and log filename/page; implemented and live in 9b40cf5, including mixed-PDF completion safeguards.

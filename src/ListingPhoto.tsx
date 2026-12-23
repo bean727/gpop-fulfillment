@@ -1,22 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
+import {photoSharpness} from "./productPhotoProcessing";
 
 export default function ListingPhoto({
   onUpload,
   staged = false,
   onSelectionChange,
+  initialFile,
+  onFiles,
 }: {
   onUpload: (preparePhoto: () => Promise<File>) => Promise<void>;
   staged?: boolean;
+  initialFile?: File;
+  onFiles?: (files: File[]) => void;
   onSelectionChange?: (selected: boolean) => void;
 }) {
-  const [file, setFile] = useState<File>();
+  const [file, setFile] = useState<File|undefined>(initialFile);
   const [url, setUrl] = useState("");
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState(1);
   const [position, setPosition] = useState({ x: 0.5, y: 0.5 });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [qualityHint,setQualityHint]=useState("");
   const image = useRef<HTMLImageElement>(null);
   const drag = useRef<{ x: number; y: number; left: number; top: number }>(null);
 
@@ -84,12 +90,12 @@ export default function ListingPhoto({
         <label className="upload-link">
           Take photo
           <input type="file" accept="image/*" capture="environment" disabled={busy}
-            onChange={(event) => { select(event.target.files?.[0]); event.target.value = ""; }} />
+            onChange={(event) => { onFiles ? onFiles([...event.target.files || []]) : select(event.target.files?.[0]); event.target.value = ""; }} />
         </label>
         <label className="upload-link">
           Choose photo
-          <input type="file" accept="image/*" disabled={busy}
-            onChange={(event) => { select(event.target.files?.[0]); event.target.value = ""; }} />
+          <input type="file" accept="image/*" multiple={!!onFiles} disabled={busy}
+            onChange={(event) => { onFiles ? onFiles([...event.target.files || []]) : select(event.target.files?.[0]); event.target.value = ""; }} />
         </label>
       </div>
       {url && (
@@ -107,6 +113,13 @@ export default function ListingPhoto({
             <img key={url} ref={image} src={url} alt="Product photo crop preview" draggable={false}
               onLoad={(event) => {
                 setSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight });
+                const source=event.currentTarget;
+                setQualityHint('');
+                if(source.naturalWidth<600||source.naturalHeight<600)setQualityHint('This photo is small and may look soft. A larger original will look sharper.');
+                else try{
+                  const test=document.createElement('canvas');test.width=test.height=128;const context=test.getContext('2d');
+                  if(context){context.drawImage(source,0,0,128,128);if(photoSharpness(context.getImageData(0,0,128,128).data,128,128)<10)setQualityHint('This photo may be blurry. Check the original before adding it.');}
+                }catch{/* Quality checks never prevent adding a photo. */}
               }}
               onError={() => setError("This photo could not be opened. Try a JPEG, PNG, or WebP photo.")}
               style={side ? {
@@ -117,6 +130,8 @@ export default function ListingPhoto({
               } : { visibility: "hidden" }}
             />
           </div>
+          {qualityHint&&<p role="status" className="info">{qualityHint}</p>}
+          <details><summary>Compare with the uncropped photo</summary><img src={url} alt="Original uncropped product photo" style={{maxWidth:'100%',maxHeight:300,objectFit:'contain'}}/></details>
           {side > 0 && (
             <>
               <label className="field">

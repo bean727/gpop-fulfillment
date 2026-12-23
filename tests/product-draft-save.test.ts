@@ -59,3 +59,43 @@ it("does not upload photos when validation or authorization rejects the product"
   expect(upload).not.toHaveBeenCalled();
   expect(attach).not.toHaveBeenCalled();
 });
+it("finalizes photos in displayed order and checkpoints the identity before a failed media save", async () => {
+  const id = "10000000-0000-0000-0000-000000000088";
+  const file = new File(["new"], "new.jpg");
+  const save = vi.fn().mockResolvedValue({ id, code: "W88" }),
+    upload = vi.fn().mockResolvedValue("uploaded.jpg"),
+    media = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(undefined),
+    onIdentity = vi.fn();
+  const persist = createProductDraftSaver({}, { save, upload, media });
+  const options = {
+    media: [
+      { id: "new", file },
+      { id: "existing", path: "existing.jpg" },
+    ],
+    onIdentity,
+  };
+  await expect(persist(fields, [file], options)).rejects.toThrow(
+    "Product details saved",
+  );
+  expect(onIdentity).toHaveBeenCalledWith({
+    id,
+    code: "W88",
+    name: "Gold watch",
+  });
+  await persist(fields, [file], options);
+  expect(upload).toHaveBeenCalledOnce();
+  expect(media).toHaveBeenLastCalledWith(id, ["uploaded.jpg", "existing.jpg"]);
+  const restarted = createProductDraftSaver({}, { save, upload, media });
+  await restarted(
+    { ...fields, __saved_product_id: id, __saved_product_name: "Gold watch" },
+    [],
+    { media: [{ id: "old", path: "existing.jpg" }] },
+  );
+  expect(save.mock.calls.at(-1)?.[0]).toMatchObject({
+    id,
+    expected_name: "Gold watch",
+  });
+});
