@@ -2513,3 +2513,5 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .label-link-import input { width:100%; min-width:0; }
 .label-link-import .controls { display:flex; flex-wrap:wrap; gap:10px; }
 .label-link-import p { margin:12px 0 0; overflow-wrap:anywhere; }
+
+.product-source { display:inline-flex;align-items:center;gap:4px;font-size:13px;margin:4px 0 12px;color:var(--accent); }

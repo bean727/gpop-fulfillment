@@ -1,0 +1,44 @@
+import{PGlite}from'@electric-sql/pglite';import{readFileSync}from'node:fs';import{beforeAll,afterAll,it,expect}from'vitest';
+import{catalogNames,catalogEntries,catalogListings,primaryCatalogCode}from'../src/catalog';import{shippingChoices}from'../src/shippingChoices';
+let pg:PGlite;let saved:any;
+const admin='10000000-0000-0000-0000-000000000001',seller='10000000-0000-0000-0000-000000000002';
+const sql=(name:string)=>readFileSync(new URL('../supabase/migrations/'+name,import.meta.url),'utf8').replace('create extension if not exists pgcrypto with schema extensions;','');
+async function identity(id:string){await pg.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);}
+async function save(payload:any){return(await pg.query<any>('select public.save_catalog_product($1::jsonb) result',[JSON.stringify(payload)])).rows[0].result;}
+beforeAll(async()=>{
+ pg=new PGlite();await pg.exec(`create role anon;create role authenticated;create schema auth;create schema storage;create schema extensions;
+ create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+ create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text,metadata jsonb);
+ create function storage.foldername(text)returns text[] language sql immutable as $$select string_to_array($1,'/')$$;
+ grant usage on schema public,auth,storage to authenticated,anon;`);
+ await pg.exec(sql('202611020001_workspace.sql'));
+ for(const [id,email]of[[admin,'admin@example.test'],[seller,'seller@example.test']]){await pg.query("insert into public.invitations(email,expires_at) values($1,now()+interval '1 day')",[email]);await pg.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[id,email]);}
+ await pg.query("update public.profiles set role='admin' where id=$1",[admin]);
+ await pg.exec("insert into public.products(name) values('Silver Digital Watch'),('John Pork Chain')");
+ await pg.exec(sql('202612080001_catalog_names.sql'));await pg.exec('alter table public.products add column merged_into uuid references public.products(id)');
+ await pg.exec(sql('20261223042802_centralized_products.sql'));await identity(admin);
+},30000);afterAll(async()=>pg.close());
+it('creates one shared identity with a price while leaving unknown fulfillment prices unset',async()=>{
+ saved=await save({name:"No Brand Women's Gold Watch",category:'Watches',condition:'Brand new',depop_listing_url:'https://www.depop.com/products/gold-watch-test',suggested_resale_cents:1999});expect(saved.code).toBe('W40');
+ const product=(await pg.query<any>('select * from public.products where id=$1',[saved.id])).rows[0];
+ const codes=(await pg.query<any>('select * from public.product_catalog_codes where product_id=$1',[saved.id])).rows;
+ expect(product.listing_title).toBe(product.name);expect(product.suggested_resale_cents).toBe(1999);expect(product.dimensions).toBe('');
+ expect((await pg.query<any>('select * from public.product_variants where product_id=$1',[saved.id])).rows).toEqual([]);
+ expect(catalogNames([product],codes)).toEqual({W40:product.name});expect(catalogEntries([product],codes)[0].name).toBe(product.name);
+ expect(catalogListings([product],codes)).toEqual({'gold-watch-test':'W40'});expect(primaryCatalogCode(product.id,codes)).toBe('W40');
+ const choices=shippingChoices([product],[],[],codes,true,'W40');expect(choices).toHaveLength(1);expect(choices[0].name).toContain('W40');
+});
+it('propagates edits without changing codes, creating duplicates, or overwriting newer names',async()=>{
+ await save({id:saved.id,name:'Gold bracelet watch',category:'Watches',code:'W40',expected_name:"No Brand Women's Gold Watch",depop_listing_url:'https://www.depop.com/products/gold-watch-test/',suggested_resale_cents:1999});
+ expect((await pg.query<any>('select listing_title from public.products where id=$1',[saved.id])).rows[0].listing_title).toBe('Gold bracelet watch');
+ await expect(save({id:saved.id,name:'Outdated',expected_name:"No Brand Women's Gold Watch"})).rejects.toThrow('name changed');
+ await expect(save({id:saved.id,name:'New',code:'W41'})).rejects.toThrow('existing item code');
+ await expect(save({name:'Duplicate',code:'W40'})).rejects.toThrow('already assigned');
+ await expect(save({name:'Duplicate source',depop_listing_url:'https://depop.com/products/gold-watch-test'})).rejects.toThrow('already in Products');
+});
+it('denies sellers and anonymous callers and validates fields on the server',async()=>{
+ await identity(seller);await expect(save({name:'Unauthorized'})).rejects.toThrow('Administrator');await identity('');await expect(save({name:'Anonymous'})).rejects.toThrow('Administrator');await identity(admin);
+ for(const payload of [{name:''},{name:'A',code:'bad-code'},{name:'A',depop_listing_url:'https://evil.test/products/x'},{name:'A',suggested_resale_cents:-1}])await expect(save(payload)).rejects.toThrow();
+});

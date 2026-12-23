@@ -67,3 +67,19 @@ export function catalogAliases(
   }
   return result;
 }
+
+export function primaryCatalogCode(productId:string,codes:Row[]):string {
+  return codes.filter(entry=>entry.product_id===productId).map(entry=>String(entry.code)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))[0]||'';
+}
+export function catalogListings(products:Row[],codes:Row[]):Record<string,string>{
+  const entries=products.flatMap(product=>{
+    const match=String(product.depop_listing_url||'').match(/^https:\/\/(?:www\.)?depop\.com\/products\/([a-zA-Z0-9_-]+)\/?$/);
+    const code=primaryCatalogCode(product.merged_into||product.id,codes);
+    return match&&code?[[match[1],code]]:[];
+  });
+  return Object.fromEntries(entries);
+}
+export function catalogEntries(products:Row[],codes:Row[]){
+ const byId=new Map(products.map(product=>[product.id,product]));
+ return codes.flatMap(entry=>{const product=byId.get(entry.product_id);return product?[{code:entry.code,name:product.name,category:product.category||'General',review:false}]:[];});
+}

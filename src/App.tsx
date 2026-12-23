@@ -42,6 +42,8 @@ import {authPersistence} from "./api";
 import {InstallSettings, useOnline} from "./AppComfort";
 import ShortcutSharing from "./ShortcutSharing";
 import SharedLabelReceiver from "./SharedLabelReceiver";
+import {primaryCatalogCode} from "./catalog";
+import {productAssetURLs,productAssetBlob} from "./productAssets";
 import LabelLinkImport from "./LabelLinkImport";
 import ShippingLabelEditor from "./ShippingLabelEditor";
 import AccountSwitcher from "./AccountSwitcher";
@@ -333,14 +335,13 @@ export default function App() {
         (i: Row) => i.path,
       );
       if (paths.length) {
-        const { data: urls, error: err } = await db.storage
-          .from("product-assets")
-          .createSignedUrls(paths, 3600);
-        if (err) throw err;
+        const urls=await productAssetURLs(paths,async stored=>{
+          const {data,error}=await db!.storage.from("product-assets").createSignedUrls(stored,3600);
+          if(error)throw error;
+          return Object.fromEntries((data||[]).map(item=>[item.path!,item.signedUrl!]));
+        });
         if (!current()) return;
-        setAssetUrls(
-          Object.fromEntries((urls || []).map((u) => [u.path, u.signedUrl])),
-        );
+        setAssetUrls(urls);
       }
     } catch (e) {
       if (current()) setError((e as Error).message);
@@ -624,10 +625,10 @@ export default function App() {
   const downloadAsset = async (path: string, name: string) => {
     if (!db) return;
     try {
-      const { data: blob, error: err } = await db.storage
-        .from("product-assets")
-        .download(path);
-      if (err) throw err;
+      const blob=await productAssetBlob(path,async stored=>{
+        const {data,error}=await db!.storage.from("product-assets").download(stored);
+        if(error)throw error;return data;
+      });
       downloadBlob(blob, name);
     } catch (e) {
       setError((e as Error).message);
@@ -641,10 +642,10 @@ export default function App() {
       for (const [i, img] of rows("product_images")
         .filter((x) => x.product_id === p.id)
         .entries()) {
-        const { data: blob, error: err } = await db.storage
-          .from("product-assets")
-          .download(img.path);
-        if (err) throw err;
+        const blob=await productAssetBlob(img.path,async stored=>{
+          const {data,error}=await db!.storage.from("product-assets").download(stored);
+          if(error)throw error;return data;
+        });
         zip.file(`${i + 1}.${img.path.split(".").pop()}`, blob);
       }
       downloadBlob(
@@ -755,10 +756,8 @@ export default function App() {
               {a.name}
             </button>
           ))}
-        <Profit
-          cost={vs[0]?.wholesale_cents || 0}
-          resale={vs[0]?.resale_cents || 0}
-        />
+        {p.depop_listing_url && <p><a href={p.depop_listing_url} target="_blank" rel="noopener noreferrer">View original Depop listing <ArrowUpRight size={13}/></a></p>}
+        {vs.length ? <Profit cost={vs[0].wholesale_cents} resale={vs[0].resale_cents}/> : p.suggested_resale_cents!=null && <p className="info">Suggested resale: {money(p.suggested_resale_cents)}. Fulfillment price has not been set.</p>}
       </Modal>,
     );
   };
@@ -772,13 +771,17 @@ export default function App() {
           onSubmit={(e) => {
             e.preventDefault();
             const fields = Object.fromEntries(new FormData(e.currentTarget));
-            void act("save_product", {
-              id: p.id || "",
-              ...fields,
-              listing_title: String(fields.name).trim(),
-            });
+            void run(async()=>{
+              const raw=String(fields.suggested_resale||'').trim();
+              const {error}=await db!.rpc('save_catalog_product',{payload:{id:p.id||'',...fields,expected_name:p.name,suggested_resale_cents:raw===''?null:Math.round(Number(raw)*100)}});
+              if(error)throw error;
+            },"Product saved across GPOP and Depop Tools.");
           }}
         >
+          <p className="info">This is the shared product used in shipping, the catalog, and Depop Tools. Add photos from its product card after saving.</p>
+          <Field label="Item code (leave blank to assign automatically)"><input name="code" defaultValue={primaryCatalogCode(p.id,rows("product_catalog_codes"))} readOnly={!!primaryCatalogCode(p.id,rows("product_catalog_codes"))} maxLength={7} placeholder="e.g. W40" /></Field>
+          <Field label="Depop listing URL (optional)"><input name="depop_listing_url" type="url" defaultValue={p.depop_listing_url||''} placeholder="https://www.depop.com/products/…" maxLength={500} /></Field>
+          <Field label="Suggested resale price (optional)"><input name="suggested_resale" type="number" min="0" max="9999999.99" step="0.01" defaultValue={p.suggested_resale_cents==null?'':(p.suggested_resale_cents/100).toFixed(2)} placeholder="Leave blank if unknown" /></Field>
           {[
             ["name", "Product name"],
             ["category", "Category"],
@@ -1465,8 +1468,10 @@ export default function App() {
                     {p.condition && <>{p.condition} · </>}
                     {v
                       ? v.track_stock===false?"∞ · no stock limit":`${v.stock - v.committed} units available`
-                      : "No variants"}
+                      : "Fulfillment price not set"}
                   </p>
+                  {!v && p.suggested_resale_cents!=null && <div className="price-line"><span>Suggested resale</span><strong>{money(p.suggested_resale_cents)}</strong></div>}
+                  {p.depop_listing_url && <a className="product-source" href={p.depop_listing_url} target="_blank" rel="noopener noreferrer">View Depop listing <ArrowUpRight size={13}/></a>}
                   {v && (
                     <>
                       <div className="price-line">

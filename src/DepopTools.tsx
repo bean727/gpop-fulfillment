@@ -6,7 +6,7 @@ import { useTheme } from "./Theme";
 import SubmittedLabels from "./SubmittedLabels";
 import type { LabelImportResult, SubmittedLabelFile } from "./SubmittedLabels";
 import type { Row } from "./domain";
-import { catalogNames, catalogNameChanges, catalogAliases } from "./catalog";
+import { catalogNames, catalogNameChanges, catalogAliases, catalogListings, catalogEntries } from "./catalog";
 import type { CatalogNameChange } from "./catalog";
 
 export default function DepopTools({
@@ -60,11 +60,14 @@ export default function DepopTools({
   mergeReadyRef.current = products.some(p=>Object.hasOwn(p,"merged_into"));
   const aliasesRef = useRef(catalogAliases(products, catalogCodes));
   aliasesRef.current = catalogAliases(products, catalogCodes);
+  const listingsRef=useRef(catalogListings(products,catalogCodes));listingsRef.current=catalogListings(products,catalogCodes);
+  const entriesRef=useRef(catalogEntries(products,catalogCodes));entriesRef.current=catalogEntries(products,catalogCodes);
   const sendCatalog = () =>
     frame.current?.contentWindow?.postMessage(
       {
         type: "gpop:catalog",
         names: namesRef.current,
+        listings:listingsRef.current,entries:entriesRef.current,
         aliases: aliasesRef.current,
         mergeReady: mergeReadyRef.current,
         editable: !seller && Object.keys(namesRef.current).length > 0,

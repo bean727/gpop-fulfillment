@@ -81,7 +81,7 @@ if(!pdfEditorMode){
  const sendFile=async file=>{if(!file||upload.disabled)return;if(!/\.pdf$/i.test(file.name)){upload.value='';return;}upload.disabled=true;try{const bytes=await file.arrayBuffer();editorFrame.contentWindow.postMessage({type:'gpop:editor-file',name:file.name,bytes},'*',[bytes]);}catch{upload.disabled=false;}};
  upload.onchange=event=>{const file=event.target.files[0];event.target.value='';void sendFile(file);};
  $('editor-upload-drop').ondragover=event=>event.preventDefault();$('editor-upload-drop').ondrop=event=>{event.preventDefault();void sendFile(event.dataTransfer.files[0]);};
- const sendEditorCatalog=()=>editorFrame.contentWindow?.postMessage({type:'gpop:catalog',names:workspaceCatalogNames,aliases:workspaceCodeAliases,editable:false},'*');
+ const sendEditorCatalog=()=>editorFrame.contentWindow?.postMessage({type:'gpop:catalog',names:workspaceCatalogNames,entries:workspaceCatalogEntries,listings:defaultCatalog.listings,aliases:workspaceCodeAliases,editable:false},'*');
  const sendEditorTheme=()=>editorFrame.contentWindow?.postMessage({type:'gpop:theme',theme:document.documentElement.dataset.theme},'*');
  editorFrame.addEventListener('load',()=>{sendEditorCatalog();sendEditorTheme();if(parent!==window)parent.postMessage({type:'gpop:get-viewport'},'*');});
  window.addEventListener('message',event=>{
