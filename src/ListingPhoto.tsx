@@ -3,8 +3,12 @@ import type { PointerEvent } from "react";
 
 export default function ListingPhoto({
   onUpload,
+  staged = false,
+  onSelectionChange,
 }: {
   onUpload: (preparePhoto: () => Promise<File>) => Promise<void>;
+  staged?: boolean;
+  onSelectionChange?: (selected: boolean) => void;
 }) {
   const [file, setFile] = useState<File>();
   const [url, setUrl] = useState("");
@@ -25,6 +29,7 @@ export default function ListingPhoto({
 
   const select = (photo?: File) => {
     if (!photo) return;
+    onSelectionChange?.(true);
     setFile(photo);
     setSize({ width: 0, height: 0 });
     setPosition({ x: 0.5, y: 0.5 });
@@ -136,7 +141,7 @@ export default function ListingPhoto({
                 <button type="button" disabled={busy || !["image/jpeg", "image/png", "image/webp"].includes(file?.type || "")}
                   onClick={() => void save(false)}>Use original</button>
                 <button type="button" className="primary" disabled={busy}
-                  onClick={() => void save(true)}>{busy ? "Uploading…" : "Upload cropped photo"}</button>
+                  onClick={() => void save(true)}>{busy ? (staged ? "Preparing..." : "Uploading...") : (staged ? "Add cropped photo" : "Upload cropped photo")}</button>
               </div>
             </>
           )}

@@ -2523,3 +2523,11 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .product-editor-extra { margin:0 0 20px;border:1px solid var(--border);border-radius:12px;padding:14px; }
 .product-editor-extra summary { cursor:pointer;font-weight:600;font-size:14px; }
 .product-editor-extra[open] summary { margin-bottom:16px; }
+.product-editor-fields { border:0; padding:0; margin:0; min-width:0; }
+.product-photo-drafts { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:14px; }
+.product-photo-drafts:empty { display:none; }
+.product-photo-drafts > div { display:grid; gap:6px; width:100px; }
+.product-photo-drafts img { width:100px; height:100px; object-fit:cover; border:1px solid var(--border); border-radius:10px; }
+.product-photo-drafts button { min-height:36px; padding:6px; font-size:12px; }
+.product-photo-discard { display:inline; min-height:44px; padding:4px; text-decoration:underline; }
+.product-editor-fields:disabled { opacity:.7; }

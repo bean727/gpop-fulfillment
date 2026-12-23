@@ -42,8 +42,8 @@ import {authPersistence} from "./api";
 import {InstallSettings, useOnline} from "./AppComfort";
 import ShortcutSharing from "./ShortcutSharing";
 import SharedLabelReceiver from "./SharedLabelReceiver";
-import ProductCategoryField from "./ProductCategoryField";
-import {productCategories} from "./productFields";
+import ProductEditor from "./ProductEditor";
+import {createProductDraftSaver} from "./productDraftSave";
 import {primaryCatalogCode} from "./catalog";
 import {productAssetURLs,productAssetBlob} from "./productAssets";
 import LabelLinkImport from "./LabelLinkImport";
@@ -763,50 +763,31 @@ export default function App() {
       </Modal>,
     );
   };
-  const editProduct = (p: Row = {}) =>
-    setModal(
-      <Modal
-        title={p.id ? "Edit product" : "Create a product"}
-        close={() => setModal(null)}
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const fields = Object.fromEntries(new FormData(e.currentTarget));
-            void run(async()=>{
-              const raw=String(fields.suggested_resale||'').trim();
-              const {error}=await db!.rpc('save_catalog_product',{payload:{id:p.id||'',...fields,expected_name:p.name,suggested_resale_cents:raw===''?null:Math.round(Number(raw)*100)}});
-              if(error)throw error;
-            },"Product saved across GPOP and Depop Tools.");
-          }}
-        >
-          <p className="muted product-editor-intro">Add the details once. They stay in sync across your catalog, shipping, and Depop Tools.</p>
-          <div className="product-editor-section">
-            <h3>Product basics</h3>
-            <Field label="Product name"><input name="name" defaultValue={p.name||''} required maxLength={160} placeholder="What are you selling?" autoFocus /></Field>
-            <ProductCategoryField categories={rows("products").map(product=>product.category)} current={p.category||''}/>
-            <Field label="Condition"><select name="condition" defaultValue={p.condition||''}><option value="">Not provided</option>{productCategories(['Brand new','Like new','Excellent condition','Very good','Good','Used'],p.condition||'').map(value=><option key={value} value={value}>{value}</option>)}</select></Field>
-            <Field label="Description"><textarea name="description" defaultValue={p.description||''} maxLength={10000} rows={4} placeholder="Describe the item, materials, and finish." /></Field>
-          </div>
-          <div className="product-editor-section">
-            <h3>Code, price &amp; listing</h3>
-            <Field label="Item code"><input name="code" defaultValue={primaryCatalogCode(p.id,rows("product_catalog_codes"))} readOnly={!!primaryCatalogCode(p.id,rows("product_catalog_codes"))} maxLength={7} placeholder="Assigned automatically if left blank" /></Field>
-            <p className="field-help">Existing codes stay fixed so past labels and orders keep matching.</p>
-            <Field label="Suggested resale price (optional)"><input name="suggested_resale" type="number" min="0" max="9999999.99" step="0.01" defaultValue={p.suggested_resale_cents==null?'':(p.suggested_resale_cents/100).toFixed(2)} placeholder="Leave blank if unknown" /></Field>
-            <Field label="Depop listing URL (optional)"><input name="depop_listing_url" type="url" defaultValue={p.depop_listing_url||''} placeholder="https://www.depop.com/products/…" maxLength={500} /></Field>
-          </div>
-          <details className="product-editor-extra" open={!!(p.dimensions||p.weight||p.specifications)}><summary>More details (optional)</summary>
-            <Field label="Dimensions"><input name="dimensions" defaultValue={p.dimensions||''} maxLength={400} placeholder="e.g. length or measurements" /></Field>
-            <Field label="Weight"><input name="weight" defaultValue={p.weight||''} maxLength={100} /></Field>
-            <Field label="Specifications"><textarea name="specifications" defaultValue={p.specifications||''} maxLength={10000} rows={3} /></Field>
-          </details>
-          <p className="muted">After saving, use Add photo on the product card to upload and crop photos.</p>
-          <button className="primary full" type="submit">
-            Save product
-          </button>
-        </form>
-      </Modal>,
-    );
+  const editProduct = (p: Row = {}) => {
+    let saving=false;
+    const save=createProductDraftSaver(p,{
+      save:async payload=>{
+        const {data,error}=await db!.rpc('save_catalog_product',{payload});
+        if(error)throw error;
+        return data as {id:string;code:string};
+      },
+      upload:photo=>upload("product-assets",photo),
+      attach:async(productId,path)=>{
+        const {data,error}=await db!.from("product_images").select("id").eq("product_id",productId).eq("path",path).limit(1);
+        if(error)throw error;
+        if(!data?.length)await command("add_image",{product_id:productId,path});
+      },
+    });
+    setModal(<Modal title={p.id?"Edit product":"Create a product"} close={()=>{if(!saving)setModal(null);}}>
+      <ProductEditor product={p} categories={rows("products").map(product=>product.category)} code={primaryCatalogCode(p.id,rows("product_catalog_codes"))}
+        existingPhotos={rows("product_images").filter(image=>image.product_id===p.id).map(image=>assetUrls[image.path]).filter(Boolean)}
+        onBusy={value=>{saving=value;}}
+        onSave={async(fields,photos)=>{
+          await save(fields,photos);
+          setModal(null);setNotice("Product and photos saved across GPOP and Depop Tools.");await reload(true);
+        }}/>
+    </Modal>);
+  };
   const addProductPhoto = (productId: string) => {
     let uploading = false;
     setModal(
