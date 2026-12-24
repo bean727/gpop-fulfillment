@@ -6,6 +6,7 @@ import { AppComfort } from "./AppComfort";
 import { ThemeProvider } from "./Theme";
 import "./styles.css";
 import "./theme.css";
+import "./workspaceThemes.css";
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ThemeProvider>

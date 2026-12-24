@@ -807,7 +807,7 @@ export default function App() {
       },
     });
     setModal(<Modal title={p.id?"Edit product":"Create a product"} close={()=>{if(!saving)setModal(null);}}>
-      <ProductEditor accountId={session?.user.id||""} product={p} products={rows("products")} categories={rows("products").map(product=>product.category)} code={primaryCatalogCode(p.id,rows("product_catalog_codes"))}
+      <ProductEditor accountId={session?.user.id||""} product={p} products={rows("products")} categories={rows("products").map(product=>product.category)} code={primaryCatalogCode(p.id,rows("product_catalog_codes"))} codes={rows("product_catalog_codes")}
         initialMedia={originalMedia}
         onBusy={value=>{saving=value;}}
         onSave={async(fields,media,onIdentity)=>{

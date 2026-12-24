@@ -112,3 +112,9 @@ Additional request: keep all saved accounts signed in across browser restarts, r
 Additional request: exclude FedEx labels and log filename/page; implemented and live in 9b40cf5, including mixed-PDF completion safeguards.
 
 Additional request: ending packing report includes Top sellers by sender address, ordered by matched units (bundle quantities included); unknown addresses are not guessed. Implemented and published in 1737705.
+
+Additional request: six additional workspace themes, all supporting light/dark mode, previews, local persistence, cross-tab synchronization and palette synchronization with Depop Tools and the box printer. Implemented; mobile layout, text contrast and unchanged print ink verified.
+
+Additional correction: category-based automatic product codes no longer fall back to P for original compound category names. Full catalog category mapping, next-code preview, server allocation under the existing catalog lock, and existing-code preservation tested. Migration 20261224020717 applied; live rolled-back checks returned B25, N31 and SC4 without leaving test products.
+
+Photo backfill: 154 active unmerged products checked; 3 already have images and remain unchanged. 151 lack photos. Original listing/code links located, but public Depop pages return 403 and tested saved photo links return 404. No unverified photo associations were written; awaiting a usable source export or photo archive.

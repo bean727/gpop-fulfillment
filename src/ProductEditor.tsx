@@ -8,6 +8,7 @@ import { productCategories } from "./productFields";
 import { similarProducts, suggestCategory } from "./productImprovements";
 import { readDraft, writeDraft, removeDraft } from "./deviceDrafts";
 import type { Row } from "./domain";
+import { nextProductCode } from './productCodes';
 type Fields = Record<string, string>;
 type Draft = {
   fields: Fields;
@@ -19,6 +20,7 @@ type Props = {
   products: Row[];
   categories: unknown[];
   code: string;
+  codes?: Row[];
   initialMedia: ProductMedia[];
   accountId: string;
   onSave: (
@@ -122,6 +124,7 @@ function ProductEditorForm({
   products,
   categories,
   code,
+  codes = [],
   initialMedia,
   onSave,
   onBusy,
@@ -371,8 +374,9 @@ function ProductEditorForm({
               onChange={(event) => changed("code", event.target.value)}
               readOnly={!!code || !!checkpoint}
               maxLength={7}
-              placeholder="Assigned automatically if left blank"
+              placeholder={fields.category ? nextProductCode(fields.category,codes) || 'Enter an available code' : 'Select a category first'}
             />
+            {!code && !checkpoint && <small className="field-help">{fields.category ? `Next ${fields.category.toLowerCase()} code: ${nextProductCode(fields.category,codes) || 'number range is full'}. Leave blank to assign the next available code when saving.` : 'Choose a category to see its next item code.'}</small>}
           </Field>
           <Field label="Suggested resale price (optional)">
             <input

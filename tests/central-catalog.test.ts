@@ -18,7 +18,7 @@ beforeAll(async()=>{
  await pg.query("update public.profiles set role='admin' where id=$1",[admin]);
  await pg.exec("insert into public.products(name) values('Silver Digital Watch'),('John Pork Chain')");
  await pg.exec(sql('202612080001_catalog_names.sql'));await pg.exec('alter table public.products add column merged_into uuid references public.products(id)');
- await pg.exec(sql('20261223042802_centralized_products.sql'));await pg.exec(sql('20261223203852_product_workbench_improvements.sql'));await identity(admin);
+ await pg.exec(sql('20261223042802_centralized_products.sql'));await pg.exec(sql('20261223203852_product_workbench_improvements.sql'));await pg.exec(sql('20261224020717_category_code_prefix_fix.sql'));await identity(admin);
 },30000);afterAll(async()=>pg.close());
 it('creates one shared identity with a price while leaving unknown fulfillment prices unset',async()=>{
  saved=await save({name:"No Brand Women's Gold Watch",category:'Watches',condition:'Brand new',depop_listing_url:'https://www.depop.com/products/gold-watch-test',suggested_resale_cents:1999});expect(saved.code).toBe('W40');
@@ -83,4 +83,13 @@ it('retains at most 20 historical versions and updates categories in an explicit
  await pg.query('select public.bulk_product_category($1::uuid[],$2)',[[result.id],'Accessories']);
  expect((await pg.query<any>('select category from public.products where id=$1',[result.id])).rows[0].category).toBe('Accessories');
  await identity(seller);await expect(pg.query('select public.bulk_product_category($1::uuid[],$2)',[[result.id],'Bad'])).rejects.toThrow('Administrator');await identity(admin);
+});
+it('assigns the next code in the correct original category series and keeps existing codes stable',async()=>{
+ await identity(admin);
+ const cases=[['Bracelets and bangles','B'],['Necklaces and chains','N'],['Card holders and wallets','C'],['Shirts','S'],['Plush toys','P'],['Shoe charms','SC'],['Shoelaces','L'],['Multipacks and bundles','M'],['Unidentified and test listings','U']];
+ for(const [category,prefix]of cases){
+  const before=(await pg.query<any>("select coalesce(max(substring(code from '[0-9]+')::integer),0)::int n from public.product_catalog_codes where regexp_replace(code,'[0-9]','','g')=$1",[prefix])).rows[0].n;
+  const result=await save({name:'Category code check '+category,category});expect(result.code).toBe(prefix+(before+1));
+  const changed=await save({id:result.id,name:'Edited '+category,category:'Watches'});expect(changed.code).toBe(result.code);
+ }
 });

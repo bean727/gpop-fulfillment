@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Moon, Sun } from "lucide-react";
+import { savedSkin, validSkin, workspaceThemes } from "./workspaceThemes";
 
 type Appearance = "system" | "light" | "dark";
 type ColorTheme = "light" | "dark";
@@ -18,12 +19,21 @@ const ThemeContext = createContext<{
   appearance: Appearance;
   theme: ColorTheme;
   setAppearance: (value: Appearance) => void;
-}>({ appearance: "system", theme: "light", setAppearance: () => {} });
+  skin: string;
+  setSkin: (value: string) => void;
+}>({
+  appearance: "system",
+  theme: "light",
+  setAppearance: () => {},
+  skin: "classic",
+  setSkin: () => {},
+});
 
 export const useTheme = () => useContext(ThemeContext);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [appearance, setAppearance] = useState<Appearance>(savedAppearance);
+  const [skin, setSkin] = useState(savedSkin);
   const [systemDark, setSystemDark] = useState(
     () => matchMedia("(prefers-color-scheme: dark)").matches,
   );
@@ -36,6 +46,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const sync = (event: StorageEvent) => {
       if (event.key === storageKey || event.key === null)
         setAppearance(savedAppearance());
+      if (event.key === "gpop-workspace-theme" || event.key === null)
+        setSkin(savedSkin());
     };
     window.addEventListener("storage", sync);
     return () => {
@@ -48,7 +60,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute("content", theme === "dark" ? "#10151e" : "#f6f7f9");
-  }, [theme]);
+    globalThis.GPOPThemes?.apply(document, skin, theme);
+  }, [theme, skin]);
   const choose = (value: Appearance) => {
     setAppearance(value);
     try {
@@ -58,7 +71,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   };
   return (
-    <ThemeContext.Provider value={{ appearance, theme, setAppearance: choose }}>
+    <ThemeContext.Provider
+      value={{
+        appearance,
+        theme,
+        setAppearance: choose,
+        skin,
+        setSkin: (value) => {
+          const selected = validSkin(value);
+          setSkin(selected);
+          try {
+            localStorage.setItem("gpop-workspace-theme", selected);
+          } catch {}
+        },
+      }}
+    >
       {children}
       <div className="auth-appearance">
         <ThemeToggle />
@@ -84,7 +111,7 @@ export function ThemeToggle() {
 }
 
 export function AppearanceSettings() {
-  const { appearance, setAppearance } = useTheme();
+  const { appearance, setAppearance, skin, setSkin, theme: mode } = useTheme();
   return (
     <section className="panel padded appearance-settings">
       <h3>Appearance</h3>
@@ -102,6 +129,63 @@ export function AppearanceSettings() {
           <option value="dark">Dark</option>
         </select>
       </label>
+      <fieldset className="workspace-theme-picker">
+        <legend>Workspace theme</legend>
+        <p className="muted">
+          Every theme works in light and dark mode, including Depop Tools.
+        </p>
+        <div className="workspace-theme-grid">
+          {workspaceThemes.map((theme) => (
+            <button
+              type="button"
+              key={theme.id}
+              className="workspace-theme-card"
+              aria-pressed={skin === theme.id}
+              onClick={() => setSkin(theme.id)}
+            >
+              <span
+                className="workspace-theme-preview"
+                aria-hidden="true"
+                style={{
+                  background: theme[mode][0],
+                  borderColor: theme[mode][6],
+                }}
+              >
+                <span
+                  className="theme-mini-sidebar"
+                  style={{
+                    background: theme[mode][1],
+                    borderColor: theme[mode][6],
+                  }}
+                >
+                  <i style={{ background: theme.accent }} />
+                  <i style={{ background: theme[mode][6] }} />
+                  <i style={{ background: theme[mode][6] }} />
+                </span>
+                <span className="theme-mini-workspace">
+                  <i
+                    style={{
+                      background: `linear-gradient(120deg,${theme.accent},${theme.glow})`,
+                    }}
+                  />
+                  <span>
+                    <i style={{ background: theme[mode][1] }} />
+                    <i style={{ background: theme[mode][1] }} />
+                    <i style={{ background: theme[mode][1] }} />
+                  </span>
+                </span>
+              </span>
+              <span className="workspace-theme-title">
+                {theme.name}
+                <span aria-hidden="true">{skin === theme.id ? "✓" : "○"}</span>
+              </span>
+              <span className="workspace-theme-description">
+                {theme.description}
+              </span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
     </section>
   );
 }

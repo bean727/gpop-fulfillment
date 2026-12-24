@@ -74,13 +74,14 @@ export default function DepopTools({
       },
       "*",
     );
-  const { theme } = useTheme();
+  const { theme,skin } = useTheme();
   const initialTheme = useRef(theme);
   const currentTheme = useRef(theme);
   currentTheme.current = theme;
+  const currentSkin=useRef(skin);currentSkin.current=skin;
   const sendTheme = () =>
     frame.current?.contentWindow?.postMessage(
-      { type: "gpop:theme", theme: currentTheme.current },
+      { type: "gpop:theme", theme: currentTheme.current,skin:currentSkin.current },
       "*",
     );
   const [height, setHeight] = useState(1000);
@@ -392,7 +393,7 @@ export default function DepopTools({
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
   }, [seller]);
-  useEffect(sendTheme, [theme]);
+  useEffect(sendTheme, [theme,skin]);
   useEffect(sendCatalog, [names, seller]);
   return (
     <section className="depop-tools">

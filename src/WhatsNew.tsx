@@ -4,6 +4,25 @@ export default function WhatsNew() {
       <h3>What's new in GPOP</h3>
       <p className="muted">Recent changes to your workspace.</p>
       <details open>
+        <summary>Fresh workspace themes &amp; category codes</summary>
+        <ul>
+          <li>
+            Choose Cyber City, Deep Space, Emerald Club, Solar Flare, Rose
+            Quartz or Carbon Studio in Settings → Appearance. All work in light
+            and dark mode.
+          </li>
+          <li>
+            Your theme follows you into Depop Tools. Printed labels stay black
+            and white.
+          </li>
+          <li>
+            New products use the next available code for their category,
+            including bracelets and bangles, necklaces and chains, and bundles.
+            Existing codes stay the same.
+          </li>
+        </ul>
+      </details>
+      <details>
         <summary>Product photos, drafts & catalog improvements</summary>
         <ul>
           <li>

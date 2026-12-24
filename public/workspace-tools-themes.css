@@ -1,0 +1,15 @@
+@media screen{
+ html[data-skin] body{background:var(--bg);color:var(--ink)}
+ html[data-skin] :is(section,.box,dialog,.preview-pane){background:var(--panel);color:var(--ink);border-color:var(--line)}
+ html[data-skin] :is(button,input,select,textarea){color:var(--ink);background:var(--panel);border-color:var(--line)}
+ html[data-skin] :is(.primary,.app-tabs button[aria-selected="true"],button.primary){background:var(--brand-accent);border-color:var(--brand-accent);color:#fff}
+ html[data-skin] .primary:hover:not(:disabled){background:var(--brand-accent);filter:brightness(.88)}
+ html[data-skin] :is(.drop,.stat,.tag){background:var(--raised);color:var(--ink);border-color:var(--line)}
+ html[data-skin] .drop strong{color:var(--accent-ink)}
+ html[data-skin] button:hover:not(:disabled){background:var(--raised)}
+ html[data-skin] :is(button,input,select,textarea):focus-visible{outline-color:var(--accent-ink)}
+ html[data-skin] input[type=checkbox]{accent-color:var(--brand-accent)}
+}
+@media print{
+ :root[data-skin]{--ink:#000!important;--text:#000!important;--muted:#444!important;--line:#ccc!important;--green:#000!important;--blue:#000!important;--panel:#fff!important;--bg:#fff!important}
+}
