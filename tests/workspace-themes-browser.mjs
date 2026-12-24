@@ -172,6 +172,12 @@ try {
       ];
     });
   const originalSheet = await sheetMetrics();
+  // Physical units can round by hundredths of a pixel between screen and print.
+  const sameSheet = (actual) =>
+    [0, 1, 4].every(
+      (i) =>
+        Math.abs(parseFloat(actual[i]) - parseFloat(originalSheet[i])) < 0.05,
+    ) && [2, 3, 5].every((i) => actual[i] === originalSheet[i]);
   for (const skin of [
     "classic",
     "cyber",
@@ -194,10 +200,48 @@ try {
       (skin) => document.documentElement.dataset.skin === skin,
       skin,
     );
-    if(skin!=='classic'&&!(await printer.evaluate(()=>{const normalize=value=>value.replace(/["']/g,'').replace(/\s+/g,' ').trim();const expected=getComputedStyle(document.documentElement).getPropertyValue('--design-font');return !!expected&&normalize(getComputedStyle(document.body).fontFamily)===normalize(expected);})))throw Error(skin+' printer typography did not apply');
-    if (JSON.stringify(await sheetMetrics()) !== JSON.stringify(originalSheet))
+    if (
+      skin !== "classic" &&
+      !(await printer.evaluate(() => {
+        const normalize = (value) =>
+          value.replace(/["']/g, "").replace(/\s+/g, " ").trim();
+        const expected = getComputedStyle(
+          document.documentElement,
+        ).getPropertyValue("--design-font");
+        return (
+          !!expected &&
+          normalize(getComputedStyle(document.body).fontFamily) ===
+            normalize(expected)
+        );
+      }))
+    )
+      throw Error(skin + " printer typography did not apply");
+    if (!sameSheet(await sheetMetrics()))
       throw Error(skin + " changed label preview geometry or font");
   }
+  await tools.evaluate(() =>
+    window.postMessage(
+      {
+        type: "gpop:theme",
+        theme: "dark",
+        skin: "greenthumb",
+        comfort: { simpleVisuals: true, highContrast: true },
+      },
+      location.origin,
+    ),
+  );
+  await printer.waitForFunction(
+    () =>
+      document.documentElement.dataset.simpleVisuals === "true" &&
+      document.documentElement.dataset.highContrast === "true",
+  );
+  await tools.emulateMedia({ media: "print" });
+  if (!sameSheet(await sheetMetrics()))
+    throw Error(
+      "Optional visual preferences changed printed labels " +
+        JSON.stringify({ originalSheet, actual: await sheetMetrics() }),
+    );
+  await tools.emulateMedia({ media: "screen" });
   if (errors.length) throw Error(errors.join("\n"));
   console.log(
     JSON.stringify({

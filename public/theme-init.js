@@ -15,4 +15,5 @@
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute("content", dark ? "#10151e" : "#f6f7f9");
   globalThis.GPOPThemes?.apply(document,skin,dark?'dark':'light');
+  try{const comfort=JSON.parse(localStorage.getItem('gpop:comfort-v1')||'null');document.documentElement.dataset.simpleVisuals=String(comfort?.simpleVisuals===true);document.documentElement.dataset.highContrast=String(comfort?.highContrast===true);}catch{}
 })();

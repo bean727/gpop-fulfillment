@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUp, ArrowDown, RotateCcw } from "lucide-react";
 import { validBookmarks } from "./navBookmarks";
+import { navigationPresets } from "./navigationPresets";
 export function useNavBookmarks(
   account: string,
   role: string,
@@ -109,6 +110,24 @@ export default function NavigationSettings({
       <p className="muted" role="status">
         {value.length} of 5 bookmarks selected. Changes apply immediately.
       </p>
+      <details className="navigation-presets">
+        <summary>Use a navigation preset</summary>
+        <p className="muted">
+          Apply a preset when you want a different set of shortcuts.
+        </p>
+        <div className="button-row">
+          {navigationPresets(pages).map((preset) => (
+            <button
+              type="button"
+              className="secondary"
+              key={preset.name}
+              onClick={() => onChange(preset.routes)}
+            >
+              {preset.name}
+            </button>
+          ))}
+        </div>
+      </details>
       <fieldset className="bookmark-choices">
         <legend>Available pages</legend>
         {pages.map((route) => (

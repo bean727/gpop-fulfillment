@@ -11,7 +11,9 @@ try{
  await page.getByLabel(/^Product & variant/).selectOption('watch');await page.getByRole('button',{name:'Save favorite',exact:true}).click();
  await page.getByRole('button',{name:'Add another item',exact:true}).click();await page.getByLabel(/^Product & variant for item 2/).selectOption('chain');
  await page.getByText('Save this bundle for next time',{exact:true}).click();await page.getByLabel('Bundle name',{exact:true}).fill('Watch + chain');await page.getByRole('button',{name:'Save bundle preset',exact:true}).click();
+ await page.locator('.bundle-item > summary').click();if(await page.getByLabel(/^Product & variant for item 2/).isVisible())throw Error('Bundle card did not collapse');await page.locator('.bundle-item > summary').click();
  await page.getByRole('button',{name:'Continue',exact:true}).click();
+ await page.getByRole('group',{name:'Quick quantities for item 1',exact:true}).getByRole('button',{name:'5',exact:true}).click();if(await page.locator('input[type=number]').nth(0).inputValue()!=='5')throw Error('Quick quantity did not update item 1');
  await page.locator('input[type=number]').nth(0).fill('2');await page.locator('input[type=number]').nth(1).fill('3');
  await page.getByRole('button',{name:'Save shipping draft',exact:true}).click();await page.reload();await page.getByRole('button',{name:'Restore shipping draft',exact:true}).click();
  await page.getByRole('button',{name:'Continue',exact:true}).click();

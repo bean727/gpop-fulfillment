@@ -13,6 +13,14 @@ export const defaultOrderFilter: OrderFilter = {
   payment: "all",
   sort: "newest",
 };
+export function activeOrderFilters(value: OrderFilter) {
+  return (Object.keys(defaultOrderFilter) as (keyof OrderFilter)[])
+    .filter((key) => value[key] !== defaultOrderFilter[key])
+    .map((key) => ({
+      key,
+      label: `${key === "payment" ? "Items" : key === "sort" ? "Order" : key.charAt(0).toUpperCase() + key.slice(1)}: ${value[key].replaceAll("_", " ")}`,
+    }));
+}
 export function validOrderFilter(raw: unknown): OrderFilter {
   const value =
     raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};

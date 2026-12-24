@@ -3,6 +3,7 @@ import { usePageScrollLock } from "./pageScroll";
 import { db } from "./api";
 import { matchedLabelFiles } from "./labelBridge";
 import { useTheme } from "./Theme";
+import {useComfort} from './deviceConvenience';
 import SubmittedLabels from "./SubmittedLabels";
 import type { LabelImportResult, SubmittedLabelFile } from "./SubmittedLabels";
 import type { Row } from "./domain";
@@ -75,13 +76,15 @@ export default function DepopTools({
       "*",
     );
   const { theme,skin } = useTheme();
+  const {value:comfort}=useComfort();
+  const currentComfort=useRef(comfort);currentComfort.current=comfort;
   const initialTheme = useRef(theme);
   const currentTheme = useRef(theme);
   currentTheme.current = theme;
   const currentSkin=useRef(skin);currentSkin.current=skin;
   const sendTheme = () =>
     frame.current?.contentWindow?.postMessage(
-      { type: "gpop:theme", theme: currentTheme.current,skin:currentSkin.current },
+      { type: "gpop:theme", theme: currentTheme.current,skin:currentSkin.current,comfort:{simpleVisuals:currentComfort.current.simpleVisuals,highContrast:currentComfort.current.highContrast} },
       "*",
     );
   const [height, setHeight] = useState(1000);
@@ -393,7 +396,7 @@ export default function DepopTools({
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
   }, [seller]);
-  useEffect(sendTheme, [theme,skin]);
+  useEffect(sendTheme, [theme,skin,comfort.simpleVisuals,comfort.highContrast]);
   useEffect(sendCatalog, [names, seller]);
   return (
     <section className="depop-tools">

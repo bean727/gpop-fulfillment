@@ -38,6 +38,12 @@ import {shortNavLabel} from "./navBookmarks";
 import {createRefreshQueue} from "./refreshQueue";
 import {useSidebarSwipe} from "./sidebarSwipe";
 import {phoneLayoutQuery} from './mobileComfort';
+import ComfortSettings from './ComfortSettings';
+import QuantityPresets from './QuantityPresets';
+import WorkspaceSearch from './WorkspaceSearch';
+import OrderBrowse from './OrderBrowse';
+import {useComfort,useDeviceSetting,validRecents,rememberRecent,productMatches,productAvailable} from './deviceConvenience';
+import type {Recent} from './deviceConvenience';
 import { usePageScrollLock } from "./pageScroll";
 import {authPersistence} from "./api";
 import {InstallSettings, useOnline} from "./AppComfort";
@@ -202,9 +208,7 @@ function Modal({
   usePageScrollLock(true);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement;
-    ref.current
-      ?.querySelector<HTMLElement>("button,input,select,textarea")
-      ?.focus();
+    (ref.current?.querySelector<HTMLElement>('[data-autofocus]')||ref.current?.querySelector<HTMLElement>('button,input,select,textarea'))?.focus();
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         close();
@@ -230,7 +234,7 @@ function Modal({
     document.addEventListener("keydown", key);
     return () => {
       document.removeEventListener("keydown", key);
-      previous?.focus({preventScroll:true});
+      if(previous?.isConnected&&previous.getClientRects().length)previous.focus({preventScroll:true});else document.querySelector<HTMLElement>('[aria-label="Open navigation"]')?.focus({preventScroll:true});
     };
   }, []);
   return (
@@ -307,6 +311,14 @@ export default function App() {
   const defaultBookmarks=admin?["Overview","Inventory","Sellers","Fulfillment"]:["Dashboard","Browse Products","My Credits","My Orders"];
   const {bookmarks,setBookmarks}=useNavBookmarks(session?.user.id||"signed-out",admin?"admin":"seller",nav.map(([route])=>route),defaultBookmarks);
   const rows = (t: string) => {const found=(data[t] || []).filter((row) => t !== "products" || !row.merged_into);return t==="product_images"?found.sort((a,b)=>a.position-b.position):found;};
+  const {value:comfort}=useComfort();
+  const [recentPages,setRecentPages]=useDeviceSetting<Recent[]>(`gpop:recent-pages:${session?.user.id||'signed-out'}`,[],validRecents);
+  const [recentProducts,setRecentProducts]=useDeviceSetting<Recent[]>(`gpop:recent-products:${session?.user.id||'signed-out'}`,[],validRecents);
+  const [recentSearches,setRecentSearches]=useDeviceSetting<Recent[]>(`gpop:recent-searches:${session?.user.id||'signed-out'}`,[],validRecents);
+  const [similarSearch,setSimilarSearch]=useState(false),[availableOnly,setAvailableOnly]=useState(false);
+  const lastRecordedPage=useRef('');
+  useEffect(()=>{const marker=`${session?.user.id}:${profile?.role}:${page}`;if(profile&&!profile.suspended&&!profile.removed_at&&nav.some(([route])=>route===page)&&lastRecordedPage.current!==marker){lastRecordedPage.current=marker;setRecentPages(rememberRecent(recentPages,page));}},[session?.user.id,profile?.role,page]);
+  useEffect(()=>{setSimilarSearch(false);setAvailableOnly(false);},[session?.user.id]);
   const refreshQueue=useRef<{account:string|null;run:(fresh?:boolean)=>Promise<void>}|null>(null);
   const reloadNow = async () => {
     if (!db || accountId.current !== (session?.user.id || null)) return;
@@ -484,6 +496,7 @@ export default function App() {
     menuButton.current?.focus();
   };
   const navigate = (p: string) => {
+    if(p===page){window.scrollTo({top:0,left:0,behavior:'instant'});setMobile(false);return;}
     setPage(p);
     location.hash = p;
     setSearch("");
@@ -687,9 +700,10 @@ export default function App() {
     }
   };
   const showProduct = (p: Row) => {
+    if(session?.user.id)setRecentProducts(rememberRecent(recentProducts,p.id));
     const vs = rows("product_variants").filter((v) => v.product_id === p.id);
     setModal(
-      <Modal title={p.name} close={() => setModal(null)}>
+      <Modal key={`product-${p.id}`} title={p.name} close={() => setModal(null)}>
         <div className="gallery">
           {rows("product_images")
             .filter((x) => x.product_id === p.id)
@@ -1009,7 +1023,7 @@ export default function App() {
     );
   const viewOrder = (o: Row) =>
     setModal(
-      <Modal title={o.reference} close={() => setModal(null)}>
+      <Modal key={`order-${o.id}`} title={o.reference} close={() => setModal(null)}>
         <Badge value={o.status} />
         <p>
           {o.marketplace} ·{" "}
@@ -1310,9 +1324,8 @@ export default function App() {
     .filter(
       (p) =>
         (admin || !p.archived) &&
-        `${p.name} ${p.category} ${(p.tags||[]).join(" ")} ${rows("product_catalog_codes").filter((entry) => entry.product_id === p.id).map((entry) => entry.code).join(" ")}`
-          .toLowerCase()
-          .includes(search.toLowerCase()) &&
+        productMatches(search,`${p.name} ${p.category} ${(p.tags||[]).join(" ")}`,rows("product_catalog_codes").filter(entry=>entry.product_id===p.id).map(entry=>entry.code),similarSearch) &&
+        (!availableOnly||(!p.archived&&productAvailable(rows("product_variants").filter(variant=>variant.product_id===p.id)))) &&
         (category === "All categories" || p.category === category),
     )
     .sort((a, b) =>
@@ -1354,6 +1367,7 @@ export default function App() {
             placeholder="Search products, categories…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={e=>{if(e.key==='Enter'&&search.trim())setRecentSearches(rememberRecent(recentSearches,search.trim().slice(0,160)));}}
           />
           <kbd>Ctrl K</kbd>
         </div>
@@ -1381,6 +1395,8 @@ export default function App() {
           <Grid2X2 size={18} />
         </span>
       </div>
+      <details className="catalog-conveniences"><summary>Search helpers &amp; availability</summary><div className="button-row"><label className="comfort-choice"><input type="checkbox" checked={similarSearch} onChange={e=>setSimilarSearch(e.target.checked)}/> Include similar spellings</label><label className="comfort-choice"><input type="checkbox" checked={availableOnly} onChange={e=>setAvailableOnly(e.target.checked)}/> Available products only</label><button type="button" className="secondary small" disabled={!search.trim()} onClick={()=>setRecentSearches(rememberRecent(recentSearches,search.trim().slice(0,160)))}>Save search</button></div>{recentSearches.length>0&&<><p className="muted">Recent saved searches</p><div className="button-row">{recentSearches.map(entry=><button type="button" className="secondary small" key={entry.id} onClick={()=>setSearch(entry.id)}>{entry.id}</button>)}<button type="button" className="secondary small" onClick={()=>setRecentSearches([])}>Clear search history</button></div></>}<p className="muted">Item-code searches stay exact. Similar spellings apply to product words only.</p></details>
+      {recentProducts.some(entry=>rows('products').some(p=>p.id===entry.id&&(admin||!p.archived)))&&<details className="catalog-conveniences"><summary>Recently viewed products</summary><div className="button-row">{recentProducts.map(entry=>rows('products').find(p=>p.id===entry.id&&(admin||!p.archived))).filter((p):p is Row=>!!p).map(p=><button type="button" className="secondary small" key={p.id} onClick={()=>showProduct(p)}>{primaryCatalogCode(p.id,rows('product_catalog_codes'))} {p.name}</button>)}<button type="button" className="secondary small" onClick={()=>setRecentProducts([])}>Clear recently viewed</button></div></details>}
       {admin&&<div className="button-row"><button type="button" className="secondary" onClick={()=>setSelectedProductIds(selectedProductIds.length?[]:visibleProducts.slice(0,100).map(product=>product.id))}>{selectedProductIds.length?'Clear selection':'Select shown products'}</button>{selectedProductIds.length>0&&<button type="button" className="secondary" onClick={()=>setModal(<Modal title="Change selected categories" close={()=>setModal(null)}><p>{selectedProductIds.length} selected product(s) will use this category.</p><form onSubmit={event=>{event.preventDefault();const category=String(new FormData(event.currentTarget).get('category')||'');void run(async()=>{const {error}=await db!.rpc('bulk_product_category',{ids:selectedProductIds,category_name:category});if(error)throw error;setSelectedProductIds([]);},'Selected product categories updated.');}}><ProductCategoryField categories={rows('products').map(product=>product.category)}/><button className="primary">Apply category</button></form></Modal>)}>Change category ({selectedProductIds.length})</button>}</div>}
       <p className="results">
         {visibleProducts.length} products{" "}
@@ -1389,14 +1405,12 @@ export default function App() {
       {!visibleProducts.length ? (
         <Empty
           title={
-            configured
-              ? "Your next bestseller starts here"
-              : "Your catalog is ready to connect"
+            search||category!=="All categories"||availableOnly
+              ? "No products match these filters"
+              : configured?"Your next bestseller starts here":"Your catalog is ready to connect"
           }
         >
-          {configured
-            ? "Products added by your administrator will appear here."
-            : "Connect your Supabase project to load your private product catalog."}
+          {search||category!=="All categories"||availableOnly?<><p>Try fewer words or reset your filters.</p><button type="button" className="secondary" onClick={()=>{setSearch('');setCategory('All categories');setAvailableOnly(false);setSimilarSearch(false);}}>Clear product filters</button></>:configured?"Products added by your administrator will appear here.":"Connect your Supabase project to load your private product catalog."}
         </Empty>
       ) : (
         <div className="product-grid">
@@ -1411,21 +1425,21 @@ export default function App() {
               <motion.article
                 className="product-card"
                 key={p.id}
-                initial={reducedMotion?false:{ opacity: 0, y: 10 }}
+                initial={reducedMotion||comfort.simpleVisuals?false:{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={reducedMotion?{duration:0}:{ delay: i * 0.035 }}
+                transition={reducedMotion||comfort.simpleVisuals?{duration:0}:{ delay: i * 0.035 }}
               >
                 <button
                   className="product-image"
                   aria-label={`View ${p.name} details`}
                   onClick={() => showProduct(p)}
                 >
-                  {img ? (
-                    <img src={assetUrls[img.path]} alt={p.name} />
+                  {img&&!comfort.lowData ? (
+                    <img src={assetUrls[img.path]} alt={p.name} loading="lazy" decoding="async" />
                   ) : (
                     <Package size={52} strokeWidth={1} />
                   )}
-                  <span className="image-tag">{p.category}</span>
+                  <span className="image-tag">{comfort.lowData&&img?'Open product for photo':p.category}</span>
                   {p.archived && <span className="archived">Archived</span>}
                 </button>
                 <div className="product-body">
@@ -1725,6 +1739,8 @@ export default function App() {
   for(const item of rows('fulfillment_items'))orderItemsById.set(item.request_id,[...(orderItemsById.get(item.request_id)||[]),item]);
   const orderScope=rows('fulfillment_requests').filter(order=>showDeleted?!!order.deleted_at:!order.deleted_at);
   const filteredOrders=orderScope.filter(order=>matchesOrderFilter(order,orderItemsById.get(order.id)||[],orderFilter)).filter(order=>[order.reference,order.marketplace,order.status,order.tracking,order.marketplace_order_id,person(order.seller_id),...(orderItemsById.get(order.id)||[]).map(item=>productName(item.variant_id||item.product_id))].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a,b)=>orderFilter.sort==='oldest'?a.created_at.localeCompare(b.created_at):b.created_at.localeCompare(a.created_at));
+  const openWorkspaceSearch=()=>{if(busy||loading||modal||!profile||profile.suspended)return;setMobile(false);setModal(<Modal key="workspace-search" title="Search workspace" close={()=>setModal(null)}><WorkspaceSearch pages={nav.map(([route])=>route)} products={rows('products')} codes={rows('product_catalog_codes')} orders={rows('fulfillment_requests').filter(order=>!order.deleted_at&&(admin||order.seller_id===session?.user.id))} recentPages={recentPages.map(entry=>entry.id).filter(route=>nav.some(([allowed])=>route===allowed))} admin={admin} onPage={route=>{setModal(null);navigate(route);}} onProduct={showProduct} onOrder={viewOrder}/></Modal>);};
+  const openRecentPages=()=>{if(busy||loading||modal)return;setMobile(false);setModal(<Modal title="Recent pages" close={()=>setModal(null)}><div className="recent-pages">{recentPages.filter(entry=>nav.some(([allowed])=>entry.id===allowed)).map(entry=><button type="button" className="search-result" key={entry.id} onClick={()=>{setModal(null);navigate(entry.id);}}>{entry.id}</button>)}{!recentPages.length&&<p>Pages you visit will appear here.</p>}<button type="button" className="secondary" onClick={()=>{setRecentPages([]);setModal(null);}}>Clear recent pages</button></div></Modal>);};
   const orders = (
     <div className="panel">
       <div className="panel-heading">
@@ -1775,48 +1791,7 @@ export default function App() {
             : "Submitted shipping labels and fulfillment updates will appear here."}
         </Empty>
       ) : (
-        <div className="orders-table-shell">
-          <p className="orders-scroll-hint" id="orders-scroll-help"><ArrowRight size={14} aria-hidden="true" /> Swipe across to see order details</p>
-          <div className="table-wrap orders-table-scroll" role="region" aria-label="Orders" aria-describedby="orders-scroll-help" tabIndex={0}>
-          <table>
-            <thead>
-              <tr>
-                <th>Order</th>
-                {admin && <th>Seller</th>}
-                <th>Marketplace</th>
-                <th>Submitted</th>
-                <th>Status</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {filteredOrders.map((o) => (
-                  <tr key={o.id}>
-                    <td>
-                      <strong>{o.reference}</strong>
-                      <small>{o.marketplace_order_id}</small>
-                      {rows("fulfillment_items").some((i) => i.request_id === o.id && i.uncredited) && <small>Uncredited item</small>}
-                    </td>
-                    {admin && <td>{person(o.seller_id)}</td>}
-                    <td>{o.marketplace}</td>
-                    <td>{date(o.created_at)}{(waitingDays(o)||0)>=2&&<small className="order-waiting">Waiting {waitingDays(o)} days</small>}</td>
-                    <td>
-                      <Badge value={o.status} />
-                    </td>
-                    <td>
-                      <button
-                        className="secondary small"
-                        onClick={() => viewOrder(o)}
-                      >
-                        View order <ChevronRight size={14} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-          </div>
-        </div>
+        <OrderBrowse key={session?.user.id||'signed-out'} account={session?.user.id||''} orders={filteredOrders} items={rows('fulfillment_items')} admin={admin} person={person} productName={productName} onOpen={viewOrder}/>
       )}
     </div>
   );
@@ -2103,7 +2078,7 @@ export default function App() {
     content = null;
   else if (page === "Submit Shipping Label")
     content = (
-      <FulfillmentForm
+      <><div className="working-account" role="note"><strong>Uploading as {profile?.name||profile?.email||'your account'}</strong><span>{admin?'Administrator':'Seller'}</span></div><details className="shipping-quick-help"><summary>Quick shipping tips</summary><ul><li>Select each bundle item before continuing to quantities.</li><li>Use a file or a label link; either works by itself.</li><li>Uncredited submissions use your permission and leave product credits unchanged.</li><li>Review this account, the items and quantities before submitting.</li></ul></details><FulfillmentForm
         key={(session?.user.id||"anonymous")+(sharedReadyId || "regular")}
         accountId={session?.user.id||""}
         images={rows("product_images").map(image=>({...image,url:assetUrls[image.path]}))}
@@ -2128,7 +2103,7 @@ export default function App() {
           navigate("My Orders");
           await reload(true);
         }}
-      />
+      /></>
     );
   else if (page === "Inventory")
     content = (
@@ -2437,6 +2412,7 @@ export default function App() {
     content = (
       <div className="settings-grid">
         <AppearanceSettings />
+        <ComfortSettings />
         <AccessibilitySettings />
         <OverviewSettings admin={admin} value={overviewLayout.value} onChange={overviewLayout.update}/>
         <WhatsNew />
@@ -2732,6 +2708,7 @@ export default function App() {
           </span>
           <ChevronDown size={15} />
         </button>
+        <div className="sidebar-conveniences"><button type="button" className="secondary" disabled={busy||loading||!!modal||!profile||!!profile.suspended} onClick={openWorkspaceSearch}><Search size={16}/> Search workspace</button><button type="button" className="secondary" disabled={busy||loading||!!modal||!profile} onClick={openRecentPages}><History size={16}/> Recent pages</button></div>
         <p className="nav-label">{admin ? "ADMINISTRATION" : "WORKSPACE"}</p>
         <nav>
           {nav.map(([label, Icon]) => (
@@ -2792,10 +2769,11 @@ export default function App() {
             <Menu />
           </button>
           <div className="breadcrumbs">
-            Workspace <ChevronRight size={13} />
+            <span className="breadcrumb-root">Workspace</span><ChevronRight size={13} />
             <span>{page}</span>
           </div>
           <div className="topbar-right">
+            <button type="button" className="workspace-search-trigger" aria-label="Search workspace" disabled={busy||loading||!!modal||!profile||!!profile.suspended} onClick={openWorkspaceSearch}><Search size={20}/></button>
             {refreshing && !loading && <span className="refresh-status" role="status"><span className="spinner" aria-hidden="true"/><span>Updating…</span></span>}
             <ThemeToggle />
             <span className="beta-pill">
@@ -2827,6 +2805,7 @@ export default function App() {
             </button>
           ))}
         </nav>
+        {comfort.oneHand&&profile&&!profile.suspended&&!modal&&!mobile&&!["Submit Shipping Label","Depop Tools"].includes(page)&&<div className="reachable-actions" aria-label="Phone shortcuts"><button type="button" disabled={busy||loading} onClick={openWorkspaceSearch}><Search size={18}/> Search</button><button type="button" disabled={busy||loading} onClick={openRecentPages}><History size={18}/> Recent</button><button type="button" onClick={()=>window.scrollTo({top:0,left:0,behavior:'instant'})}>↑ Top</button></div>}
         <main>
           {!loading && profile && !profile.suspended && <SharedLabelReceiver key={session?.user.id} userId={session.user.id} onReady={(file,id)=>{setMatchedLabels([file]);setSharedReadyId(id);setNotice("Shared label attached. Select your item, review the label and submit.");navigate("Submit Shipping Label");}} />}
           <div className="page-heading">
@@ -3266,7 +3245,7 @@ export function FulfillmentForm({
           </Field>
           <p className="muted" role="status">{choices.length ? `${choices.length} matching item${choices.length === 1 ? "" : "s"}` : "No matching items. Try another code or name."}{selectedChoice && !choices.some((choice) => choice.id === vid) ? ` Selected: ${selectedName}.` : ""}</p>
           {selectedChoice&&<div className="shipping-selected-item">{photoFor(vid)&&<img src={photoFor(vid)} alt={selectedName}/>}<button type="button" className="secondary small" onClick={()=>setPreferences(current=>({...current,favorites:current.favorites.includes(vid)?current.favorites.filter(id=>id!==vid):[...current.favorites,vid].slice(-100)}))}>{preferences.favorites.includes(vid)?'Remove favorite':'Save favorite'}</button></div>}
-          {bundleItems.map((item,index)=><div className="bundle-item" key={item.key}><div className="bundle-item-heading"><strong>Item {index+2}</strong><button type="button" className="secondary small" aria-label={`Move item ${index+2} earlier`} onClick={()=>{if(index===0){const prior={vid,quantity};setVid(item.vid);setQuantity(item.quantity);setBundleItems(current=>current.map((entry,i)=>i===0?{...entry,...prior}:entry));}else setBundleItems(current=>moveEntry(current,index,index-1));key.current=crypto.randomUUID();}}>Move up</button><button type="button" className="secondary small" aria-label={`Move item ${index+2} later`} disabled={index===bundleItems.length-1} onClick={()=>{setBundleItems(current=>moveEntry(current,index,index+1));key.current=crypto.randomUUID();}}>Move down</button><button type="button" className="secondary small" onClick={()=>{setBundleItems(current=>current.filter(i=>i.key!==item.key));key.current=crypto.randomUUID();}}>Remove item</button></div>{photoFor(item.vid)&&<img className="shipping-item-thumb" src={photoFor(item.vid)} alt={bundleChoices.find(choice=>choice.id===item.vid)?.name||'Selected item'}/>}<Field label={`Search item ${index+2}`}><input type="search" value={item.search} onChange={e=>updateBundle(item.key,{search:e.target.value})} placeholder="Search code or name" /></Field><Field label={`Product & variant for item ${index+2}`}><select value={item.vid} onChange={e=>updateBundle(item.key,{vid:e.target.value,quantity:1})}><option value="">Select another item</option>{bundleChoices.filter(c=>c.id===item.vid||shippingChoices(products,variants,balances,catalogCodes,uncredited,item.search).some(match=>match.id===c.id)).map(c=><option key={c.id} value={c.id} disabled={c.available<1||c.id===vid||bundleItems.some(i=>i.key!==item.key&&i.vid===c.id)}>{c.name}</option>)}</select></Field></div>)}
+          {bundleItems.map((item,index)=><details className="bundle-item" key={item.key} open><summary>Item {index+2} · {bundleChoices.find(choice=>choice.id===item.vid)?.name||'Select an item'}</summary><div className="bundle-item-heading"><button type="button" className="secondary small" aria-label={`Move item ${index+2} earlier`} onClick={()=>{if(index===0){const prior={vid,quantity};setVid(item.vid);setQuantity(item.quantity);setBundleItems(current=>current.map((entry,i)=>i===0?{...entry,...prior}:entry));}else setBundleItems(current=>moveEntry(current,index,index-1));key.current=crypto.randomUUID();}}>Move up</button><button type="button" className="secondary small" aria-label={`Move item ${index+2} later`} disabled={index===bundleItems.length-1} onClick={()=>{setBundleItems(current=>moveEntry(current,index,index+1));key.current=crypto.randomUUID();}}>Move down</button><button type="button" className="secondary small" onClick={()=>{setBundleItems(current=>current.filter(i=>i.key!==item.key));key.current=crypto.randomUUID();}}>Remove item</button></div>{photoFor(item.vid)&&<img className="shipping-item-thumb" src={photoFor(item.vid)} alt={bundleChoices.find(choice=>choice.id===item.vid)?.name||'Selected item'}/>}<Field label={`Search item ${index+2}`}><input type="search" value={item.search} onChange={e=>updateBundle(item.key,{search:e.target.value})} placeholder="Search code or name" /></Field><Field label={`Product & variant for item ${index+2}`}><select value={item.vid} onChange={e=>updateBundle(item.key,{vid:e.target.value,quantity:1})}><option value="">Select another item</option>{bundleChoices.filter(c=>c.id===item.vid||shippingChoices(products,variants,balances,catalogCodes,uncredited,item.search).some(match=>match.id===c.id)).map(c=><option key={c.id} value={c.id} disabled={c.available<1||c.id===vid||bundleItems.some(i=>i.key!==item.key&&i.vid===c.id)}>{c.name}</option>)}</select></Field></details>)}
           </>
         )}
         {step === 1&&vid&&bundleItems.length>0&&<details className="shipping-shortcuts"><summary>Save this bundle for next time</summary><label className="field"><span>Bundle name</span><input value={presetName} onChange={event=>setPresetName(event.target.value)} maxLength={60} placeholder="e.g. Bracelet + necklace"/></label><button type="button" className="secondary" disabled={!presetName.trim()||!selectionValid||!positiveInteger(quantity)||quantity>available||!bundleValid(true)} onClick={()=>{setPreferences(current=>({...current,presets:[...current.presets,{id:crypto.randomUUID(),name:presetName.trim(),uncredited,items:[{vid,quantity},...bundleItems.map(item=>({vid:item.vid,quantity:item.quantity}))]}].slice(-20)}));setPresetName('');}}>Save bundle preset</button></details>}
@@ -3284,7 +3263,8 @@ export function FulfillmentForm({
                 }}
               />
             </Field>
-            {bundleItems.map((item,index)=>{const choice=bundleChoices.find(c=>c.id===item.vid);return <Field key={item.key} label={`Item ${index+2}: ${choice?.name} (${uncredited && !choice?.stockTracked ? "∞" : `${choice?.available || 0} available`})`}><input type="number" min="1" max={choice?.available||0} value={item.quantity} onChange={e=>updateBundle(item.key,{quantity:Number(e.target.value)})} /></Field>;})}
+            <QuantityPresets value={quantity} limit={available} onChange={value=>{setQuantity(value);key.current=crypto.randomUUID();}} label="Quick quantities for item 1"/>
+            {bundleItems.map((item,index)=>{const choice=bundleChoices.find(c=>c.id===item.vid);return <div key={item.key}><Field label={`Item ${index+2}: ${choice?.name} (${uncredited && !choice?.stockTracked ? "∞" : `${choice?.available || 0} available`})`}><input type="number" min="1" max={choice?.available||0} value={item.quantity} onChange={e=>updateBundle(item.key,{quantity:Number(e.target.value)})} /></Field><QuantityPresets value={item.quantity} limit={choice?.available||0} onChange={value=>updateBundle(item.key,{quantity:value})} label={`Quick quantities for item ${index+2}`}/></div>;})}
             <p className="muted">
               {uncredited ? "Credits stay unchanged. Tracked stock is reserved until this request is shipped or canceled." : "One credit covers one unit of this specific product."}
             </p>

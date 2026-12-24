@@ -1,5 +1,50 @@
 /* Screen-only design systems. Print geometry and label output are untouched. */
 @media screen {
+  html[data-simple-visuals="true"] body {
+    background-image: none !important;
+  }
+  html[data-simple-visuals="true"] :is(.welcome, .auth-story) {
+    background-image: none !important;
+    background-color: var(--brand-accent) !important;
+    box-shadow: none !important;
+  }
+  html[data-simple-visuals="true"] .welcome::after,
+  html[data-simple-visuals="true"] .welcome-art {
+    display: none !important;
+  }
+  html[data-simple-visuals="true"]
+    :is(.panel, .stat, .product-card, .credit-card, .box) {
+    box-shadow: none !important;
+    background-image: none !important;
+  }
+  html[data-high-contrast="true"] {
+    --text: #171717 !important;
+    --ink: #171717 !important;
+    --heading: #000 !important;
+    --muted: #303030 !important;
+    --border: #666 !important;
+    --line: #666 !important;
+    --accent-text: #000 !important;
+    --accent-ink: #000 !important;
+    --accent-soft: #ededed !important;
+  }
+  html[data-high-contrast="true"][data-theme="dark"] {
+    --text: #fff !important;
+    --ink: #fff !important;
+    --heading: #fff !important;
+    --muted: #e4e4e4 !important;
+    --border: #929292 !important;
+    --line: #929292 !important;
+    --accent-text: #fff !important;
+    --accent-ink: #fff !important;
+    --accent-soft: #242424 !important;
+  }
+  html[data-high-contrast="true"]
+    :is(button, a, input, select, textarea):focus-visible {
+    outline-width: 3px;
+  }
+}
+@media screen {
   /* Dr. Green Thumb: retro laboratory type, green haze and botanical details. */
   html[data-skin="greenthumb"] body {
     background-image:

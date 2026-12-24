@@ -7,6 +7,7 @@ import { ThemeProvider } from "./Theme";
 import "./styles.css";
 import "./theme.css";
 import "./workspaceThemes.css";
+import './convenience.css';
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ThemeProvider>

@@ -4,6 +4,28 @@ export default function WhatsNew() {
       <h3>What's new in GPOP</h3>
       <p className="muted">Recent changes to your workspace.</p>
       <details open>
+        <summary>Optional phone conveniences</summary>
+        <ul>
+          <li>
+            Search loaded pages, products and orders from the sidebar. Recent
+            pages, products and saved searches stay separate for each account on
+            this device.
+          </li>
+          <li>
+            Try packing or review navigation presets, availability filters and
+            optional similar-spelling search. Item codes stay exact.
+          </li>
+          <li>
+            Use quick quantity buttons, collapsible bundle items, order cards,
+            column choices and expandable item details.
+          </li>
+          <li>
+            Settings now includes optional reachable shortcuts, simpler
+            backgrounds, stronger contrast and on-demand catalog photos.
+          </li>
+        </ul>
+      </details>
+      <details>
         <summary>iPhone polish &amp; Dr. Green Thumb</summary>
         <ul>
           <li>
