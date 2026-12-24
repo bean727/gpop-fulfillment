@@ -39,6 +39,7 @@ try {
     "Solar Flare",
     "Rose Quartz",
     "Carbon Studio",
+    "Dr. Green Thumb",
   ]) {
     await page.getByRole("button", { name: new RegExp(name) }).click();
     for (const mode of ["light", "dark"]) {
@@ -84,7 +85,7 @@ try {
         throw Error("Missing selection state");
     }
   }
-  if (structureSignatures.size !== 7)
+  if (structureSignatures.size !== 8)
     throw Error("Themes do not have distinct structural designs");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: /Cyber City/ }).click();
@@ -179,6 +180,7 @@ try {
     "solar",
     "rose",
     "mono",
+    "greenthumb",
   ]) {
     await tools.evaluate(
       (skin) =>
@@ -199,7 +201,7 @@ try {
   if (errors.length) throw Error(errors.join("\n"));
   console.log(
     JSON.stringify({
-      themes: 7,
+      themes: 8,
       modes: 2,
       mobileOverflow: false,
       persistence: true,

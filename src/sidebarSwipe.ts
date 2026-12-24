@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { phoneLayoutQuery } from "./mobileComfort";
 export function sidebarSwipe(
   startX: number,
   startY: number,
@@ -30,7 +31,7 @@ export function useSidebarSwipe(
     const begin = (event: TouchEvent) => {
       start = null;
       if (
-        !matchMedia("(max-width:760px)").matches ||
+        !matchMedia(phoneLayoutQuery).matches ||
         event.touches.length !== 1 ||
         document.documentElement.dataset.keyboardOpen === "true" ||
         document.querySelector(".overlay,dialog[open]")

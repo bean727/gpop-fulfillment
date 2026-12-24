@@ -4,6 +4,19 @@ export default function WhatsNew() {
       <h3>What's new in GPOP</h3>
       <p className="muted">Recent changes to your workspace.</p>
       <details open>
+        <summary>iPhone polish &amp; Dr. Green Thumb</summary>
+        <ul>
+          <li>
+            Dr. Green Thumb adds a retro green laboratory look, leaf details and
+            smoky textures in light and dark mode.
+          </li>
+          <li>
+            All themes have larger phone tap targets, readable button labels,
+            clearer bottom navigation and a phone layout in landscape.
+          </li>
+        </ul>
+      </details>
+      <details>
         <summary>Fresh workspace themes &amp; category codes</summary>
         <ul>
           <li>

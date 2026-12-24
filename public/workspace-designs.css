@@ -1,5 +1,84 @@
 /* Screen-only design systems. Print geometry and label output are untouched. */
 @media screen {
+  /* Dr. Green Thumb: retro laboratory type, green haze and botanical details. */
+  html[data-skin="greenthumb"] body {
+    background-image:
+      radial-gradient(ellipse at 8% 0, var(--accent-soft), transparent 58%),
+      repeating-linear-gradient(0deg, transparent 0 4px, #76935b09 4px 5px);
+  }
+  html[data-skin="greenthumb"] :is(.page-heading h1, .welcome h2) {
+    font-weight: 650;
+    letter-spacing: -0.025em;
+  }
+  html[data-skin="greenthumb"]
+    :is(.page-eyebrow, .stat-label, .nav-label, .badge) {
+    font-family: inherit;
+    letter-spacing: normal;
+  }
+  html[data-skin="greenthumb"]
+    :is(.panel, .stat, .product-card, .credit-card, .box) {
+    border-top: 3px solid var(--accent-text);
+  }
+  html[data-skin="greenthumb"] .welcome {
+    position: relative;
+    isolation: isolate;
+    border-radius: 30px 8px 30px 8px;
+    background-image:
+      radial-gradient(ellipse at 80% 0, #b3f34c29, transparent 55%),
+      repeating-linear-gradient(0deg, #c4ef650a 0 2px, transparent 2px 5px),
+      linear-gradient(125deg, #1d6c38, #0a2819);
+    box-shadow:
+      inset 0 0 0 1px #b3f34c55,
+      0 10px 26px #27632d26;
+  }
+  html[data-skin="greenthumb"] .welcome::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    right: -15px;
+    bottom: -30px;
+    width: 210px;
+    height: 210px;
+    pointer-events: none;
+    opacity: 0.18;
+    background: var(--theme-glow);
+    transform: rotate(-14deg);
+    -webkit-mask: var(--botanical-leaf) center/contain no-repeat;
+    mask: var(--botanical-leaf) center/contain no-repeat;
+  }
+  /* Leaf outline: lucide Cannabis, ISC license; see lucide-react/LICENSE. */
+  html[data-skin="greenthumb"] {
+    --botanical-leaf: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22v-4M7 12c-1.5 0-4.5 1.5-5 3 3.5 1.5 6 1 6 1-1.5 1.5-2 3.5-2 5 2.5 0 4.5-1.5 6-3 1.5 1.5 3.5 3 6 3 0-1.5-.5-3.5-2-5 0 0 2.5.5 6-1-.5-1.5-3.5-3-5-3 1.5-1 4-4 4-6-2.5 0-5.5 1.5-7 3 0-2.5-.5-5-2-7-1.5 2-2 4.5-2 7-1.5-1.5-4.5-3-7-3 0 2 2.5 5 4 6'/%3E%3C/svg%3E");
+  }
+  html[data-skin="greenthumb"] .sidebar nav button {
+    border-radius: 6px 15px 6px 15px;
+  }
+  html[data-skin="greenthumb"] .sidebar nav button.active {
+    box-shadow: inset 3px 0 0 var(--accent-text);
+    font-weight: 750;
+  }
+  html[data-skin="greenthumb"] .stat > strong {
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+    font-size: 33px;
+  }
+  html[data-skin="greenthumb"]
+    :is(
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+      select,
+      textarea
+    ) {
+    border-radius: 6px 14px 6px 14px;
+  }
+  html[data-skin="greenthumb"] .primary {
+    font-weight: 600;
+    letter-spacing: normal;
+    box-shadow: 0 3px 0 var(--border);
+  }
+  [data-theme-preview="greenthumb"] .theme-mini-workspace > span > i {
+    border-radius: 7px 2px 7px 2px;
+    border-top: 2px solid #85a760;
+  }
   html[data-skin]:not([data-skin="classic"]) body {
     font-family: var(--design-font);
   }
@@ -400,7 +479,8 @@
     border-radius: 0;
   }
 
-  @media (max-width: 760px) {
+  @media (max-width: 760px),
+    (max-width: 1000px) and (max-height: 500px) and (pointer: coarse) {
     html[data-skin]:not([data-skin="classic"])
       :is(.panel.padded, .stat, .box, .panel-heading, .product-body) {
       padding: 16px;
@@ -423,6 +503,117 @@
     }
     html[data-skin="cyber"] .sidebar nav button.active::before {
       content: none;
+    }
+  }
+}
+
+/* Keep every design comfortably readable and tappable on phones. */
+@media screen {
+  @media (max-width: 760px), (max-width: 1000px) and (pointer: coarse) {
+    html[data-skin] button,
+    html[data-skin] summary {
+      min-height: 44px;
+      min-width: 44px;
+    }
+    html[data-skin] button {
+      font-size: max(14px, 1em);
+      line-height: 1.4;
+      white-space: normal;
+    }
+    html[data-skin] :is(input, select, textarea) {
+      font-size: 16px !important;
+    }
+    html[data-skin] .topbar-right :is(button.account-trigger, .bell),
+    html[data-skin] .mobile-menu {
+      min-width: 44px;
+      width: 44px;
+      min-height: 44px;
+      height: 44px;
+      flex-shrink: 0;
+      padding: 0;
+    }
+    html[data-skin] .topbar {
+      padding-inline: max(12px, env(safe-area-inset-left))
+        max(12px, env(safe-area-inset-right));
+      gap: 8px;
+    }
+    html[data-skin] .topbar-right {
+      gap: 4px;
+    }
+    html[data-skin] .breadcrumbs {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    html[data-skin] .page-heading > .primary {
+      font-size: 14px;
+      white-space: normal;
+      max-width: 100%;
+      margin-top: 0;
+    }
+    html[data-skin]
+      :is(.button-row, .form-actions, .panel-heading, .admin-card-actions) {
+      gap: 10px;
+    }
+    html[data-skin] .panel-heading {
+      flex-wrap: wrap;
+    }
+    html[data-skin] .button-row > button,
+    html[data-skin] .form-actions > button {
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+    html[data-skin] .mobile-tabs > button {
+      font-size: 12px;
+      line-height: 1.2;
+    }
+    html[data-skin] .mobile-tab-label {
+      font-size: 12px;
+      line-height: 1.2;
+      min-height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      overflow-wrap: normal;
+    }
+    html[data-skin] .workspace-theme-title {
+      font-size: 14px;
+      line-height: 1.35;
+    }
+    html[data-skin] .workspace-theme-description {
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    html[data-skin] .workspace-theme-card {
+      min-width: 0;
+    }
+    html[data-skin] .app-tabs {
+      flex-wrap: wrap;
+    }
+    html[data-skin] .app-tabs > button {
+      flex: 1 1 145px;
+      min-height: 48px;
+    }
+    html[data-skin] .modal-head > button {
+      min-width: 44px;
+      min-height: 44px;
+      flex-shrink: 0;
+    }
+    html[data-skin] .sidebar.open {
+      padding-left: max(20px, env(safe-area-inset-left));
+      padding-right: max(20px, env(safe-area-inset-right));
+    }
+  }
+  @media (max-width: 380px) {
+    html[data-skin] .page-heading {
+      flex-wrap: wrap;
+    }
+    html[data-skin] .page-heading > .primary {
+      width: 100%;
+      justify-content: center;
+    }
+    html[data-skin] .workspace-theme-grid {
+      gap: 10px;
     }
   }
 }

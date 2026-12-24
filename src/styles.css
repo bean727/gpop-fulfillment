@@ -1605,7 +1605,7 @@ td small {
     display: none;
   }
 }
-@media (max-width: 760px) {
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse) {
   .sidebar {
     display: none;
     width: 238px;
@@ -2064,7 +2064,7 @@ button:focus-visible {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-@media (max-width: 760px) {
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse) {
   button {
     min-height: 44px;
   }
@@ -2139,7 +2139,7 @@ button:focus-visible {
   display: none;
 }
 
-@media (max-width: 760px) {
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse) {
   .topbar {
     position: sticky;
     top: 0;
@@ -2393,13 +2393,13 @@ html { scrollbar-gutter: stable; }
 .depop-frame-host { position:relative; min-width:0; overflow-anchor:none; }
 .depop-frame-host > iframe { display:block; width:100%; border:0; }
 .depop-frame-host > iframe.tools-modal-open { position:fixed; left:0; z-index:80; width:100%; max-width:none; }
-@media(max-width:760px){.sidebar.open{height:100dvh}.modal{max-height:calc(100dvh - env(safe-area-inset-top) - 12px)}}
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){.sidebar.open{height:100dvh}.modal{max-height:calc(100dvh - env(safe-area-inset-top) - 12px)}}
 
 /* Keep wide order tables contained and easy to navigate on touch screens. */
 .orders-table-shell { min-width: 0; max-width: 100%; }
 .orders-scroll-hint { display: none; }
 .orders-table-scroll:focus-visible { outline: 2px solid #c62828; outline-offset: -2px; }
-@media (max-width: 760px) {
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse) {
   .orders-scroll-hint { display: flex; align-items: center; gap: 7px; margin: 0; padding: 10px 16px; font-size: 12px; color: var(--text-muted, #61748e); background: var(--surface-raised, #f0f3f7); }
   .orders-table-scroll { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: #c62828 var(--surface-raised, #f0f3f7); padding-bottom: 6px; }
   .orders-table-scroll::-webkit-scrollbar { height: 6px; }
@@ -2433,7 +2433,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .label-queue-progress progress { width:100%; height:10px; accent-color:#c62828; }
 .wizard-body h2 { scroll-margin-top:100px; }
 .wizard-body h2:focus { outline:none; }
-@media (max-width:760px) {
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse) {
   .connection-banner { bottom:calc(80px + env(safe-area-inset-bottom)); }
   html[data-keyboard-open="true"] .mobile-tabs { display:none; }
   html[data-keyboard-open="true"] .connection-banner { bottom:16px; }
@@ -2467,7 +2467,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 
 .fulfillment-form .wizard-steps { background:var(--surface-raised); }
 
-@media(max-width:760px){
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){
  .mobile-tabs { align-items:stretch; isolation:isolate; }
  .mobile-tabs > button { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; width:100%; min-width:0; gap:5px; line-height:1.2; min-height:56px; padding:7px 2px; }
  .mobile-tabs > button > svg { display:block; flex:0 0 21px; width:21px; height:21px; margin:0 auto; }
@@ -2486,7 +2486,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .refresh-status .spinner { width:14px; height:14px; margin:0; flex-shrink:0; }
 .tools-loading { display:flex; align-items:center; gap:10px; padding:18px; color:var(--muted); border:1px solid var(--border); border-radius:12px; background:var(--surface); }
 .tools-loading .spinner { margin:0; }
-@media(max-width:760px){.topbar-right:has(.refresh-status) .beta-pill {display:none}.refresh-status > span:last-child {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){.topbar-right:has(.refresh-status) .beta-pill {display:none}.refresh-status > span:last-child {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
 
 .bookmark-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid var(--border); }
 .bookmark-row > span { display:flex; align-items:center; gap:12px; min-width:0; overflow-wrap:anywhere; }
@@ -2497,7 +2497,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .bookmark-choices legend { font-weight:600; margin-bottom:8px; }
 .bookmark-choices label { min-height:44px; display:flex; align-items:center; gap:12px; cursor:pointer; }
 .bookmark-choices input { width:22px; height:22px; flex:0 0 22px; accent-color:#c62828; }
-@media(max-width:760px){
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse){
  .mobile-tabs > button { height:64px; min-height:64px; gap:3px; padding:5px 2px; }
  .mobile-tab-label { display:flex; align-items:center; justify-content:center; min-height:26px; line-height:1.15; }
  .main-wrap { padding-bottom:calc(74px + env(safe-area-inset-bottom)); }

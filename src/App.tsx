@@ -37,6 +37,7 @@ import NavigationSettings,{useNavBookmarks} from "./NavigationSettings";
 import {shortNavLabel} from "./navBookmarks";
 import {createRefreshQueue} from "./refreshQueue";
 import {useSidebarSwipe} from "./sidebarSwipe";
+import {phoneLayoutQuery} from './mobileComfort';
 import { usePageScrollLock } from "./pageScroll";
 import {authPersistence} from "./api";
 import {InstallSettings, useOnline} from "./AppComfort";
@@ -473,7 +474,7 @@ export default function App() {
   }, [mobile]);
   usePageScrollLock(mobile);
   useSidebarSwipe(mobile,setMobile);
-  useEffect(()=>{const query=matchMedia('(max-width: 760px)');const resize=()=>{if(!query.matches)setMobile(false);};query.addEventListener('change',resize);return()=>query.removeEventListener('change',resize);},[]);
+  useEffect(()=>{const query=matchMedia(phoneLayoutQuery);const resize=()=>{if(!query.matches)setMobile(false);};query.addEventListener('change',resize);return()=>query.removeEventListener('change',resize);},[]);
   useEffect(()=>{window.scrollTo({top:0,left:0,behavior:'instant'});},[page]);
   useEffect(()=>setOrderFilter({...defaultOrderFilter}),[session?.user.id]);
   const [selectedProductIds,setSelectedProductIds]=useState<string[]>([]);

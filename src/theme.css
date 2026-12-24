@@ -315,7 +315,7 @@ html[data-theme="dark"] .brand.light {
 html[data-theme="dark"] .overlay {
   background: #05080fbd;
 }
-@media (max-width: 760px) {
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse) {
   .topbar-right {
     gap: 8px;
   }
@@ -414,7 +414,7 @@ html[data-theme="dark"] .overlay {
 .submitted-label-picker .info {
   margin: 0;
 }
-@media (max-width: 760px) {
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) and (pointer:coarse) {
   .submitted-label-picker {
     padding: 14px;
   }
