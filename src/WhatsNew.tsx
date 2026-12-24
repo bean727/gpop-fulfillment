@@ -12,6 +12,11 @@ export default function WhatsNew() {
             and dark mode.
           </li>
           <li>
+            Themes now have their own typography, panel shapes, spacing,
+            navigation treatments, textures and button styles, with matching
+            previews.
+          </li>
+          <li>
             Your theme follows you into Depop Tools. Printed labels stay black
             and white.
           </li>

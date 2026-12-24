@@ -6,6 +6,14 @@ export type WorkspaceTheme = {
   glow: string;
   light: string[];
   dark: string[];
+  design: {
+    radius: string;
+    control: string;
+    font: string;
+    heading: string;
+    space: string;
+    shadow: string;
+  };
 };
 declare global {
   var GPOPThemes:

@@ -115,6 +115,8 @@ Additional request: ending packing report includes Top sellers by sender address
 
 Additional request: six additional workspace themes, all supporting light/dark mode, previews, local persistence, cross-tab synchronization and palette synchronization with Depop Tools and the box printer. Implemented; mobile layout, text contrast and unchanged print ink verified.
 
+Theme follow-up: each theme now has distinct typography, panel/control shapes, spacing, navigation, background treatments and data presentation. Original remains unchanged. Shared screen-only designs reach both tools; the label sheet keeps its existing typeface, dimensions and text across all themes. Verified seven distinct design signatures, both color modes, widths 320/390/820/1440, saved preferences and cross-tab updates.
+
 Additional correction: category-based automatic product codes no longer fall back to P for original compound category names. Full catalog category mapping, next-code preview, server allocation under the existing catalog lock, and existing-code preservation tested. Migration 20261224020717 applied; live rolled-back checks returned B25, N31 and SC4 without leaving test products.
 
 Photo backfill: 154 active unmerged products checked; 3 already have images and remain unchanged. 151 lack photos. Original listing/code links located, but public Depop pages return 403 and tested saved photo links return 404. No unverified photo associations were written; awaiting a usable source export or photo archive.

@@ -140,6 +140,7 @@ export function AppearanceSettings() {
               type="button"
               key={theme.id}
               className="workspace-theme-card"
+              data-theme-preview={theme.id}
               aria-pressed={skin === theme.id}
               onClick={() => setSkin(theme.id)}
             >
@@ -149,6 +150,7 @@ export function AppearanceSettings() {
                 style={{
                   background: theme[mode][0],
                   borderColor: theme[mode][6],
+                  borderRadius: theme.design?.radius,
                 }}
               >
                 <span
@@ -166,6 +168,7 @@ export function AppearanceSettings() {
                   <i
                     style={{
                       background: `linear-gradient(120deg,${theme.accent},${theme.glow})`,
+                      borderRadius: theme.design?.radius,
                     }}
                   />
                   <span>
@@ -175,7 +178,10 @@ export function AppearanceSettings() {
                   </span>
                 </span>
               </span>
-              <span className="workspace-theme-title">
+              <span
+                className="workspace-theme-title"
+                style={{ fontFamily: theme.design?.heading }}
+              >
                 {theme.name}
                 <span aria-hidden="true">{skin === theme.id ? "✓" : "○"}</span>
               </span>

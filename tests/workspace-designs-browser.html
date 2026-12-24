@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f6f7f9"><script src="/workspace-themes.js"></script><script src="/theme-init.js"></script><link rel="stylesheet" href="/workspace-designs.css"><title>Workspace design check</title><div id="root"></div><script type="module">
+import React from 'react';import {createRoot}from'react-dom/client';import{ThemeProvider,AppearanceSettings,ThemeToggle}from'/src/Theme.tsx';import{Home,Package,Truck,Settings}from'lucide-react';import '/src/styles.css';import '/src/theme.css';import '/src/workspaceThemes.css';
+const h=React.createElement;
+const sample=h('section',{className:'panel',style:{marginBottom:24}},h('div',{className:'panel-heading'},h('div',null,h('h3',null,'Ready to send'),h('p',null,'Your next orders, all in one place.')),h('span',{className:'badge green'},'Ready')),h('div',{className:'table-wrap'},h('table',null,h('thead',null,h('tr',null,...['Item','Units','Status'].map(x=>h('th',{key:x},x)))),h('tbody',null,...['B2 · Skull-link bracelet','N3 · John Pork Chain'].map((x,i)=>h('tr',{key:x},h('td',null,h('strong',null,x)),h('td',null,i+1),h('td',null,h('span',{className:'badge green'},'Ready'))))))));
+createRoot(document.getElementById('root')).render(h(ThemeProvider,null,
+ h('main',{style:{padding:'20px 20px 100px',maxWidth:1000,margin:'auto'}},
+  h('div',{className:'page-heading'},h('div',null,h('p',{className:'page-eyebrow'},'GPOP FULFILLMENT'),h('h1',null,'Your workspace. Your style.')),h(ThemeToggle)),
+  h('section',{className:'welcome',style:{padding:24,minHeight:160,marginBottom:24}},h('div',null,h('h2',null,'Ready for your next move.'),h('p',null,'A fresh look for every order.'))),
+  h('div',{className:'stats'},...['Orders','Items sold','Ready to ship','This week'].map((label,i)=>h('article',{className:'stat',key:label},h('div',{className:'stat-label'},label),h('strong',null,[24,87,12,36][i]),h('span',null,'Your workspace, up to date')))),
+  sample,h(AppearanceSettings),
+  h('div',{className:'button-row',style:{marginTop:20}},h('button',{className:'primary'},'Submit shipping label'),h('button',{className:'secondary'},'View orders'))
+ ),
+ h('nav',{className:'mobile-tabs','aria-label':'Quick navigation'},...[['Overview',Home],['Products',Package],['My orders',Truck],['Settings',Settings]].map(([name,Icon],i)=>h('button',{key:name,'aria-current':i===3?'page':undefined},h(Icon,{size:20}),h('span',{className:'mobile-tab-label'},name))))
+));
+</script></html>

@@ -8,11 +8,28 @@
   {id:'rose',name:'Rose Quartz',description:'Soft pink. Sharp details.',accent:'#aa2456',glow:'#ee8cae',light:['#fff3f7','#fffcfd','#f8e7ef','#4b2c3d','#3d1830','#7d566c','#e9cad9','#fce0ec','#a01c4e'],dark:['#20101b','#301c2a','#43283b','#f6e2ee','#fff4fa','#d2b0c6','#65435a','#51283e','#ffb1d1']},
   {id:'mono',name:'Carbon Studio',description:'Graphite. Chrome. Clean lines.',accent:'#374151',glow:'#a5b4c7',light:['#f4f4f5','#ffffff','#e9eaed','#30343d','#171a20','#606773','#d2d5db','#e4e7ed','#374151'],dark:['#101113','#1c1e22','#2b2e34','#e7e9ed','#fafafa','#bac0cb','#454a54','#333a46','#d2dceb']},
  ];
+ const designs={
+  classic:{radius:'10px',control:'8px',font:'"Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif',heading:'inherit',space:'20px',shadow:'0 2px 3px #00000008'},
+  cyber:{radius:'2px 18px 2px 18px',control:'3px 10px 3px 10px',font:'"Segoe UI", -apple-system, sans-serif',heading:'"Trebuchet MS", "Segoe UI", sans-serif',space:'18px',shadow:'0 0 0 1px var(--border), 0 8px 28px #00000016'},
+  ocean:{radius:'26px',control:'999px',font:'"Segoe UI", -apple-system, sans-serif',heading:'"Trebuchet MS", "Segoe UI", sans-serif',space:'24px',shadow:'0 12px 36px #10264318'},
+  forest:{radius:'6px',control:'5px',font:'"Segoe UI", -apple-system, sans-serif',heading:'Georgia, "Times New Roman", serif',space:'24px',shadow:'inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--border)'},
+  solar:{radius:'4px',control:'4px',font:'"Segoe UI", -apple-system, sans-serif',heading:'"Arial Black", Impact, sans-serif',space:'22px',shadow:'5px 5px 0 var(--border)'},
+  rose:{radius:'28px',control:'22px',font:'"Segoe UI", -apple-system, sans-serif',heading:'Georgia, "Times New Roman", serif',space:'26px',shadow:'0 8px 24px #aa245612'},
+  mono:{radius:'0px',control:'2px',font:'ui-monospace, "SFMono-Regular", Consolas, monospace',heading:'Arial, Helvetica, sans-serif',space:'18px',shadow:'none'},
+ };
+ themes.forEach(theme=>theme.design=designs[theme.id]);
+ themes.find(t=>t.id==='cyber').description='Angular panels, terminal details, neon grid.';
+ themes.find(t=>t.id==='ocean').description='Floating cards, capsule controls, orbital glow.';
+ themes.find(t=>t.id==='forest').description='Editorial type, fine frames, quiet space.';
+ themes.find(t=>t.id==='solar').description='Poster type, bold outlines, offset shadows.';
+ themes.find(t=>t.id==='rose').description='Sculpted cards, italic headings, soft layers.';
+ themes.find(t=>t.id==='mono').description='Monospace details, square panels, ledger rows.';
  const keys=['page','surface','surface-raised','text','heading','muted','border','accent-soft','accent-text'];
  const get=id=>themes.find(theme=>theme.id===id)||themes[0];
  function apply(doc,id,mode){
   const theme=get(id),colors=theme[mode==='dark'?'dark':'light'],el=doc.documentElement;
   el.dataset.skin=theme.id;
+  Object.entries(theme.design).forEach(([key,value])=>el.style.setProperty('--design-'+key,value));
   keys.forEach((key,index)=>el.style.setProperty('--'+key,colors[index]));
   el.style.setProperty('--brand-accent',theme.accent);el.style.setProperty('--theme-glow',theme.glow);
   const aliases={bg:0,panel:1,raised:2,ink:3,line:6,'accent-ink':8,'accent-border':6,blue:8};

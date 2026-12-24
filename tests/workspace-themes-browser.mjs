@@ -16,7 +16,7 @@ try {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("http://127.0.0.1:5191/tests/workspace-themes-browser.html");
+  await page.goto("http://127.0.0.1:5191/tests/workspace-designs-browser.html");
   await page.getByRole("button", { name: /Cyber City/ }).click();
   await page.getByRole("combobox", { name: "Color mode" }).selectOption("dark");
   await page.waitForFunction(
@@ -30,6 +30,7 @@ try {
       document.documentElement.dataset.skin === "cyber" &&
       document.documentElement.dataset.theme === "dark",
   );
+  const structureSignatures = new Set();
   for (const name of [
     "GPOP Original",
     "Cyber City",
@@ -48,12 +49,33 @@ try {
         (mode) => document.documentElement.dataset.theme === mode,
         mode,
       );
-      if (
-        await page.evaluate(
-          () => document.documentElement.scrollWidth > innerWidth,
+      for (const width of [320, 390, 820, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        if (
+          await page.evaluate(
+            () => document.documentElement.scrollWidth > innerWidth,
+          )
         )
-      )
-        throw Error(name + " overflows on mobile");
+          throw Error(name + " " + mode + " overflows at " + width);
+      }
+      if (mode === "dark")
+        structureSignatures.add(
+          await page.evaluate(() => {
+            const card = getComputedStyle(document.querySelector(".stat")),
+              button = getComputedStyle(
+                document.querySelector(".button-row .primary"),
+              ),
+              heading = getComputedStyle(document.querySelector("h1"));
+            return JSON.stringify([
+              card.borderRadius,
+              card.boxShadow,
+              button.borderRadius,
+              heading.fontFamily,
+              heading.fontStyle,
+              getComputedStyle(document.querySelector(".stats")).gap,
+            ]);
+          }),
+        );
       if (
         !(await page
           .getByRole("button", { name: new RegExp(name) })
@@ -62,14 +84,35 @@ try {
         throw Error("Missing selection state");
     }
   }
+  if (structureSignatures.size !== 7)
+    throw Error("Themes do not have distinct structural designs");
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: /Cyber City/ }).click();
   await fs.mkdir(".local-checks", { recursive: true });
   await page.screenshot({
     path: ".local-checks/workspace-themes-mobile.png",
     fullPage: true,
   });
+  for (const name of [
+    "Cyber City",
+    "Emerald Club",
+    "Solar Flare",
+    "Carbon Studio",
+  ]) {
+    await page.getByRole("button", { name: new RegExp(name) }).click();
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.screenshot({
+      path:
+        ".local-checks/design-" +
+        name.replaceAll(" ", "-").toLowerCase() +
+        ".png",
+    });
+  }
+  await page.getByRole("button", { name: /Cyber City/ }).click();
   const other = await page.context().newPage();
-  await other.goto("http://127.0.0.1:5191/tests/workspace-themes-browser.html");
+  await other.goto(
+    "http://127.0.0.1:5191/tests/workspace-designs-browser.html",
+  );
   await other.getByRole("button", { name: /Emerald Club/ }).click();
   await page.waitForFunction(
     () => document.documentElement.dataset.skin === "forest",
@@ -112,6 +155,46 @@ try {
     () => document.documentElement.dataset.skin,
   );
   if (skin !== "cyber") throw Error("Printer did not receive palette");
+  await printer.locator(".item input[type=checkbox]").first().check();
+  await printer.locator(".preview-area .sheet").first().waitFor();
+  const sheetMetrics = () =>
+    printer.evaluate(() => {
+      const element = document.querySelector(".preview-area .sheet"),
+        style = getComputedStyle(element);
+      return [
+        style.width,
+        style.height,
+        style.fontFamily,
+        style.color,
+        style.padding,
+        document.querySelector(".strip-name")?.textContent,
+      ];
+    });
+  const originalSheet = await sheetMetrics();
+  for (const skin of [
+    "classic",
+    "cyber",
+    "ocean",
+    "forest",
+    "solar",
+    "rose",
+    "mono",
+  ]) {
+    await tools.evaluate(
+      (skin) =>
+        window.postMessage(
+          { type: "gpop:theme", theme: "dark", skin },
+          location.origin,
+        ),
+      skin,
+    );
+    await printer.waitForFunction(
+      (skin) => document.documentElement.dataset.skin === skin,
+      skin,
+    );
+    if (JSON.stringify(await sheetMetrics()) !== JSON.stringify(originalSheet))
+      throw Error(skin + " changed label preview geometry or font");
+  }
   if (errors.length) throw Error(errors.join("\n"));
   console.log(
     JSON.stringify({
@@ -122,6 +205,8 @@ try {
       crossTab: true,
       tools: true,
       printer: true,
+      distinctDesigns: structureSignatures.size,
+      unchangedLabels: true,
     }),
   );
 } finally {

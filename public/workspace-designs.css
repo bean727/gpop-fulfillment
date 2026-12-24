@@ -1,0 +1,428 @@
+/* Screen-only design systems. Print geometry and label output are untouched. */
+@media screen {
+  html[data-skin]:not([data-skin="classic"]) body {
+    font-family: var(--design-font);
+  }
+  html[data-skin]:not([data-skin="classic"])
+    :is(h1, h2, h3, .page-heading h1, .welcome h2) {
+    font-family: var(--design-heading);
+  }
+  html[data-skin]:not([data-skin="classic"])
+    :is(
+      .panel,
+      .stat,
+      .product-card,
+      .credit-card,
+      .modal,
+      .calculator,
+      .box,
+      .preview-pane,
+      section:not(.welcome):not(.depop-tools):not(.printer-panel)
+    ) {
+    border-radius: var(--design-radius);
+    box-shadow: var(--design-shadow);
+  }
+  html[data-skin]:not([data-skin="classic"])
+    :is(
+      .primary,
+      .secondary,
+      .white-button,
+      .details-button,
+      .table-actions > button,
+      .app-tabs > button
+    ) {
+    border-radius: var(--design-control);
+  }
+  html[data-skin]:not([data-skin="classic"]) :is(.panel.padded, .stat, .box) {
+    padding: var(--design-space);
+  }
+  html[data-skin]:not([data-skin="classic"])
+    :is(.panel-heading, .product-body) {
+    padding: var(--design-space);
+  }
+  html[data-skin]:not([data-skin="classic"]) .panel-heading :is(h2, h3) {
+    line-height: 1.3;
+  }
+  html[data-skin]:not([data-skin="classic"]) .workspace-theme-card {
+    font-family:
+      "Segoe UI",
+      -apple-system,
+      sans-serif;
+  }
+
+  /* Cyber City: bevelled interfaces, terminal markers and a technical grid. */
+  html[data-skin="cyber"] body {
+    background-image:
+      linear-gradient(
+        color-mix(in srgb, var(--border) 35%, transparent) 1px,
+        transparent 1px
+      ),
+      linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--border) 35%, transparent) 1px,
+        transparent 1px
+      );
+    background-size: 52px 52px;
+  }
+  html[data-skin="cyber"]
+    :is(
+      .page-eyebrow,
+      .nav-label,
+      .stat-label,
+      .breadcrumbs,
+      .field > span,
+      .app-tabs > button
+    ) {
+    font-family: ui-monospace, Consolas, monospace;
+    letter-spacing: 0.055em;
+  }
+  html[data-skin="cyber"] :is(.primary, .app-tabs > button) {
+    font-weight: 750;
+    letter-spacing: 0.055em;
+    text-transform: uppercase;
+  }
+  html[data-skin="cyber"] :is(.stat, .product-card, .credit-card) {
+    border-left: 3px solid var(--accent-text);
+  }
+  html[data-skin="cyber"] .stats {
+    gap: 12px;
+  }
+  html[data-skin="cyber"] :is(.sidebar nav button, .mobile-tabs button) {
+    border-radius: 3px 12px 3px 12px;
+  }
+  html[data-skin="cyber"] .sidebar nav button.active::before {
+    content: "›";
+    font-family: ui-monospace, monospace;
+    font-size: 21px;
+    line-height: 1;
+  }
+  html[data-skin="cyber"] .welcome {
+    border-radius: 2px 30px 2px 30px;
+    border: 1px solid var(--accent-text);
+    box-shadow: inset 0 -5px 0 var(--brand-accent);
+  }
+  html[data-skin="cyber"]
+    :is(
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+      textarea,
+      select
+    ) {
+    border-radius: 3px 10px 3px 10px;
+  }
+  html[data-skin="cyber"] .stat > strong {
+    font-family: ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.06em;
+  }
+
+  /* Deep Space: floating rounded surfaces and capsule navigation. */
+  html[data-skin="ocean"] body {
+    background-image: radial-gradient(
+      ellipse at 0 0,
+      var(--accent-soft),
+      transparent 60%
+    );
+    background-attachment: scroll;
+  }
+  html[data-skin="ocean"]
+    :is(
+      .sidebar nav button,
+      .mobile-tabs button,
+      .workspace-switch,
+      .beta-pill,
+      .badge
+    ) {
+    border-radius: 999px;
+  }
+  html[data-skin="ocean"] .sidebar nav {
+    padding: 4px;
+  }
+  html[data-skin="ocean"] .sidebar nav button.active {
+    box-shadow: 0 4px 12px #10264318;
+  }
+  html[data-skin="ocean"]
+    :is(
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+      select
+    ) {
+    border-radius: 18px;
+  }
+  html[data-skin="ocean"] textarea {
+    border-radius: 18px;
+  }
+  html[data-skin="ocean"] :is(h1, h2, .welcome h2) {
+    letter-spacing: -0.04em;
+  }
+  html[data-skin="ocean"] .welcome {
+    border-radius: 34px;
+    box-shadow: 0 12px 40px #10264325;
+  }
+  html[data-skin="ocean"] .stat > strong {
+    font-size: 34px;
+    letter-spacing: -0.06em;
+  }
+  html[data-skin="ocean"] .stats {
+    gap: 20px;
+  }
+  html[data-skin="ocean"] .modal {
+    border-radius: 28px 28px 20px 20px;
+  }
+  html[data-skin="ocean"] .topbar {
+    border-bottom: 0;
+    box-shadow: 0 4px 20px #1026430c;
+  }
+
+  /* Emerald Club: an editorial journal, framed panels and serif display type. */
+  html[data-skin="forest"] :is(.page-heading h1, .welcome h2) {
+    font-weight: 500;
+    letter-spacing: -0.025em;
+  }
+  html[data-skin="forest"] .page-heading {
+    align-items: flex-end;
+    border-bottom: 3px double var(--border);
+    padding-bottom: 20px;
+  }
+  html[data-skin="forest"] :is(.nav-label, .page-eyebrow, .stat-label) {
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+  }
+  html[data-skin="forest"] .stat > strong {
+    font-family: Georgia, serif;
+    font-size: 36px;
+    font-weight: 500;
+  }
+  html[data-skin="forest"] :is(.primary, .secondary) {
+    letter-spacing: 0.02em;
+  }
+  html[data-skin="forest"] .panel-heading {
+    border-bottom: 3px double var(--border);
+  }
+  html[data-skin="forest"] .sidebar nav button {
+    border-radius: 3px;
+    border-left: 2px solid transparent;
+  }
+  html[data-skin="forest"] .sidebar nav button.active {
+    border-left-color: var(--accent-text);
+  }
+  html[data-skin="forest"] .welcome {
+    border-radius: 6px;
+    outline: 1px solid var(--border);
+    outline-offset: 5px;
+  }
+  html[data-skin="forest"]
+    :is(
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+      textarea,
+      select
+    ) {
+    border-radius: 4px;
+  }
+
+  /* Solar Flare: bold poster composition and tactile, offset outlines. */
+  html[data-skin="solar"] body {
+    background-image: radial-gradient(var(--border) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+  html[data-skin="solar"]
+    :is(.panel, .stat, .product-card, .credit-card, .box, .modal) {
+    border: 2px solid var(--heading);
+  }
+  html[data-skin="solar"] :is(h1, h2, h3, .welcome h2) {
+    font-weight: 900;
+    letter-spacing: -0.04em;
+  }
+  html[data-skin="solar"] :is(.primary, .secondary) {
+    font-weight: 800;
+    border: 2px solid var(--heading);
+    box-shadow: 3px 3px 0 var(--heading);
+  }
+  html[data-skin="solar"] .primary:not(:disabled):active,
+  html[data-skin="solar"] .secondary:not(:disabled):active {
+    box-shadow: none;
+    transform: translate(2px, 2px);
+  }
+  html[data-skin="solar"] .welcome {
+    border-radius: 4px;
+    border: 2px solid var(--heading);
+    box-shadow: 6px 6px 0 var(--border);
+  }
+  html[data-skin="solar"] .stats {
+    gap: 22px;
+  }
+  html[data-skin="solar"] .stat > strong {
+    font-family: "Arial Black", Impact, sans-serif;
+    font-size: 34px;
+    font-weight: 900;
+  }
+  html[data-skin="solar"] .sidebar nav button {
+    border-radius: 4px;
+    border: 1px solid transparent;
+  }
+  html[data-skin="solar"] .sidebar nav button.active {
+    border-color: var(--accent-text);
+    box-shadow: 2px 2px 0 var(--border);
+    font-weight: 750;
+  }
+  html[data-skin="solar"]
+    :is(
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+      textarea,
+      select,
+      .badge
+    ) {
+    border-radius: 3px;
+    border-width: 2px;
+  }
+
+  /* Rose Quartz: sculpted surfaces, soft space and italic display headings. */
+  html[data-skin="rose"] :is(.page-heading h1, .welcome h2) {
+    font-style: italic;
+    font-weight: 500;
+    letter-spacing: -0.025em;
+  }
+  html[data-skin="rose"] .welcome {
+    border-radius: 36px 14px 36px 14px;
+    box-shadow: 0 12px 30px #aa24561a;
+  }
+  html[data-skin="rose"] .sidebar nav button {
+    border-radius: 18px;
+  }
+  html[data-skin="rose"]
+    :is(
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+      textarea,
+      select
+    ) {
+    border-radius: 16px;
+  }
+  html[data-skin="rose"] .panel-heading {
+    border-bottom-style: dashed;
+  }
+  html[data-skin="rose"] .stat > strong {
+    font-family: Georgia, serif;
+    font-size: 36px;
+    font-weight: 500;
+  }
+  html[data-skin="rose"] .product-card .product-image {
+    margin: 10px;
+    width: calc(100% - 20px);
+    border-radius: 20px;
+  }
+  html[data-skin="rose"] .primary {
+    border-radius: 999px;
+    padding-inline: 22px;
+  }
+  html[data-skin="rose"] .stats {
+    gap: 20px;
+  }
+
+  /* Carbon Studio: squared modules, tabular data and ledger-style tables. */
+  html[data-skin="mono"]
+    :is(
+      .sidebar nav button,
+      .mobile-tabs button,
+      .workspace-switch,
+      .badge,
+      .welcome,
+      .avatar,
+      .step-number
+    ) {
+    border-radius: 0;
+  }
+  html[data-skin="mono"] :is(.page-eyebrow, .nav-label, th, .stat-label) {
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  html[data-skin="mono"] :is(.page-heading h1, .welcome h2) {
+    font-weight: 800;
+    letter-spacing: -0.035em;
+  }
+  html[data-skin="mono"] .stats {
+    gap: 0;
+    border-top: 1px solid var(--border);
+    border-left: 1px solid var(--border);
+  }
+  html[data-skin="mono"] .stat {
+    border-top: 0;
+    border-left: 0;
+    box-shadow: none;
+  }
+  html[data-skin="mono"] .stat > strong {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.07em;
+  }
+  html[data-skin="mono"] .sidebar nav button.active {
+    box-shadow: inset 3px 0 0 var(--accent-text);
+  }
+  html[data-skin="mono"] tbody tr:nth-child(even) {
+    background: var(--surface-raised);
+  }
+  html[data-skin="mono"] .welcome {
+    border-bottom: 5px solid var(--accent-text);
+  }
+  html[data-skin="mono"]
+    :is(
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+      textarea,
+      select
+    ) {
+    border-radius: 2px;
+  }
+
+  /* Preview cards show their own design, independent of the selected theme. */
+  [data-theme-preview="cyber"] .theme-mini-sidebar > i {
+    border-radius: 0;
+  }
+  [data-theme-preview="cyber"] .theme-mini-workspace > span > i {
+    border-radius: 1px 6px 1px 6px;
+    border-left: 2px solid #bda4ef;
+  }
+  [data-theme-preview="ocean"] .theme-mini-workspace > span > i {
+    border-radius: 9px;
+    box-shadow: 0 3px 8px #0002;
+  }
+  [data-theme-preview="forest"] .theme-mini-workspace > span > i {
+    border-radius: 1px;
+    outline: 1px solid #91aa9a;
+    outline-offset: 2px;
+  }
+  [data-theme-preview="solar"] .theme-mini-workspace > span > i {
+    border-radius: 1px;
+    box-shadow: 2px 2px 0 #7b604c;
+  }
+  [data-theme-preview="rose"] .theme-mini-workspace > span > i {
+    border-radius: 8px 3px 8px 3px;
+  }
+  [data-theme-preview="mono"] .theme-mini-workspace > span {
+    gap: 1px;
+  }
+  [data-theme-preview="mono"] .theme-mini-workspace > span > i {
+    border-radius: 0;
+  }
+
+  @media (max-width: 760px) {
+    html[data-skin]:not([data-skin="classic"])
+      :is(.panel.padded, .stat, .box, .panel-heading, .product-body) {
+      padding: 16px;
+    }
+    html[data-skin]:not([data-skin="classic"]) .workspace-theme-card {
+      padding: 10px;
+    }
+    html[data-skin="forest"] .page-heading {
+      align-items: flex-start;
+      padding-bottom: 16px;
+    }
+    html[data-skin="solar"] :is(.primary, .secondary) {
+      box-shadow: 2px 2px 0 var(--heading);
+    }
+    html[data-skin="ocean"] :is(.panel, .modal) {
+      border-radius: 22px;
+    }
+    html[data-skin="rose"] :is(.panel, .modal) {
+      border-radius: 24px;
+    }
+    html[data-skin="cyber"] .sidebar nav button.active::before {
+      content: none;
+    }
+  }
+}
