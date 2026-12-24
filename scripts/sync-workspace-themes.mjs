@@ -5,9 +5,12 @@ const [html,library,designs]=await Promise.all([fs.readFile(source,'utf8'),fs.re
 const match=html.match(/const boxPrinterDocument=[^"\n]*"([^"]+)"/);
 if(!match)throw Error('Embedded printer document not found');
 let printer=Buffer.from(match[1],'base64').toString('utf8');
-const start=printer.indexOf('<script>(function(root){'),end=printer.indexOf('</script>',start);
-if(start<0||end<0||!printer.includes('<style id="gpop-workspace-designs">'))throw Error('Printer theme boundaries changed; review before syncing');
-printer=printer.slice(0,start)+'<script>'+library+printer.slice(end);
+if(!printer.includes('<style id="gpop-workspace-designs">')||!printer.includes('</head>'))throw Error('Printer theme boundaries changed; review before syncing');
+// Remove every older copy: a later legacy copy would otherwise overwrite the new API.
+let removed=0;
+printer=printer.replace(/<script>([\s\S]*?)<\/script>/g,(whole,body)=>{if(/root\.GPOPThemes\s*=/.test(body)){removed++;return '';}return whole;});
+if(!removed)throw Error('Printer theme library not found; review before syncing');
+printer=printer.replace('</head>','<script>'+library+'</script></head>');
 printer=printer.replace(/<style id="gpop-workspace-designs">[\s\S]*?<\/style>/,'<style id="gpop-workspace-designs">'+designs+'</style>');
 const next=html.slice(0,match.index)+match[0].replace(match[1],Buffer.from(printer).toString('base64'))+html.slice(match.index+match[0].length);
 if(next!==html)await fs.writeFile(source,next);

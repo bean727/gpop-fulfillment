@@ -73,6 +73,7 @@ it('keeps the embedded printer designs synchronized with the shared screen style
  const html=readFileSync(new URL('../public/depop-tools/index.html',import.meta.url),'utf8');
  const match=html.match(/const boxPrinterDocument=[^"\n]*"([^"]+)"/)!;
  const printer=Buffer.from(match[1],'base64').toString('utf8');
+ expect(printer.match(/root\.GPOPThemes\s*=/g)).toHaveLength(1);
  const normalize=(value:string)=>value.replaceAll('\r\n','\n').trim();
  const embedded=printer.match(/<style id="gpop-workspace-designs">([\s\S]*?)<\/style>/)![1];
  expect(normalize(embedded),'Run node scripts/sync-workspace-themes.mjs after changing the shared designs').toBe(normalize(readFileSync(new URL('../public/workspace-designs.css',import.meta.url),'utf8')));

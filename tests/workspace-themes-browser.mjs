@@ -192,6 +192,7 @@ try {
       (skin) => document.documentElement.dataset.skin === skin,
       skin,
     );
+    if(skin!=='classic'&&!(await printer.evaluate(()=>{const normalize=value=>value.replace(/["']/g,'').replace(/\s+/g,' ').trim();const expected=getComputedStyle(document.documentElement).getPropertyValue('--design-font');return !!expected&&normalize(getComputedStyle(document.body).fontFamily)===normalize(expected);})))throw Error(skin+' printer typography did not apply');
     if (JSON.stringify(await sheetMetrics()) !== JSON.stringify(originalSheet))
       throw Error(skin + " changed label preview geometry or font");
   }
