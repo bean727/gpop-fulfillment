@@ -22,7 +22,8 @@ it('includes the current catalog helper in the isolated printer before catalog m
  expect(encoded).not.toBeNull();
  const printer=Buffer.from(encoded![1],'base64').toString('utf8');
  const helper=readFileSync(new URL('../public/catalog-sync.js',import.meta.url),'utf8');
- expect(printer).toContain('<script>'+helper+'</script>');
+ const normalizedPrinter=printer.replaceAll('\r\n','\n'),normalizedHelper=helper.replaceAll('\r\n','\n');
+ expect(normalizedPrinter).toContain('<script>'+normalizedHelper+'</script>');
  expect(printer.match(/root\.GPOPCatalogSync\s*=/g)).toHaveLength(1);
- expect(printer.indexOf(helper)).toBeLessThan(printer.indexOf('GPOPCatalogSync.updatePrinter'));
+ expect(normalizedPrinter.indexOf(normalizedHelper)).toBeLessThan(normalizedPrinter.indexOf('GPOPCatalogSync.updatePrinter'));
 });
