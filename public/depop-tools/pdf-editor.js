@@ -82,7 +82,7 @@ if(!pdfEditorMode){
  upload.onchange=event=>{const file=event.target.files[0];event.target.value='';void sendFile(file);};
  $('editor-upload-drop').ondragover=event=>event.preventDefault();$('editor-upload-drop').ondrop=event=>{event.preventDefault();void sendFile(event.dataTransfer.files[0]);};
  const sendEditorCatalog=()=>editorFrame.contentWindow?.postMessage({type:'gpop:catalog',names:workspaceCatalogNames,entries:workspaceCatalogEntries,listings:defaultCatalog.listings,aliases:workspaceCodeAliases,editable:false},'*');
- const sendEditorTheme=()=>editorFrame.contentWindow?.postMessage({type:'gpop:theme',theme:document.documentElement.dataset.theme},'*');
+ const sendEditorTheme=()=>editorFrame.contentWindow?.postMessage({type:'gpop:theme',theme:document.documentElement.dataset.theme,skin:document.documentElement.dataset.skin,comfort:{simpleVisuals:document.documentElement.dataset.simpleVisuals==='true',highContrast:document.documentElement.dataset.highContrast==='true'}},'*');
  editorFrame.addEventListener('load',()=>{sendEditorCatalog();sendEditorTheme();if(parent!==window)parent.postMessage({type:'gpop:get-viewport'},'*');});
  window.addEventListener('message',event=>{
   if(event.source===parent&&['gpop:theme','gpop:viewport'].includes(event.data?.type))editorFrame.contentWindow?.postMessage(event.data,'*');
