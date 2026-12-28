@@ -14,3 +14,15 @@ it('adds product descriptions as matching aliases for new Depop CSV sales',()=>{
  root.GPOPCatalogSync.update(seed,{W41:entry.name},[entry]);root.GPOPCatalogSync.update(seed,{W41:entry.name},[entry]);
  expect(seed.aliases).toEqual([[entry.description,'','W41']]);
 });
+
+// The printer runs in an isolated document, so testing the parent library alone is insufficient.
+it('includes the current catalog helper in the isolated printer before catalog messages arrive',()=>{
+ const html=readFileSync(new URL('../public/depop-tools/index.html',import.meta.url),'utf8');
+ const encoded=html.match(/const boxPrinterDocument=[^"\n]*"([^"\n]+)"/);
+ expect(encoded).not.toBeNull();
+ const printer=Buffer.from(encoded![1],'base64').toString('utf8');
+ const helper=readFileSync(new URL('../public/catalog-sync.js',import.meta.url),'utf8');
+ expect(printer).toContain('<script>'+helper+'</script>');
+ expect(printer.match(/root\.GPOPCatalogSync\s*=/g)).toHaveLength(1);
+ expect(printer.indexOf(helper)).toBeLessThan(printer.indexOf('GPOPCatalogSync.updatePrinter'));
+});
